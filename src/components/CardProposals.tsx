@@ -17,13 +17,14 @@ export interface CardProposalsProps {
     proposals: CardProposal[];
     states: Record<number, "approved" | "dismissed">;
     onStateChange: (index: number, state: "approved" | "dismissed") => void;
+    onNavigate?: () => void;
 }
 
 function isSafeMatrixLink(url: string): boolean {
     return url.startsWith("https://matrix.to/#/");
 }
 
-const CardProposals: React.FC<CardProposalsProps> = ({ proposals, states, onStateChange }) => {
+const CardProposals: React.FC<CardProposalsProps> = ({ proposals, states, onStateChange, onNavigate }) => {
     const [busyIdx, setBusyIdx] = useState<Record<number, boolean>>({});
     const [errors, setErrors] = useState<Record<number, string>>({});
     const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -117,7 +118,10 @@ const CardProposals: React.FC<CardProposalsProps> = ({ proposals, states, onStat
                                             key={sIdx}
                                             type="button"
                                             className="mx_NivrisCardProposal_sourceLink"
-                                            onClick={() => void getModuleApi().navigation.toMatrixToLink(src.url)}
+                                            onClick={() => {
+                                                onNavigate?.();
+                                                void getModuleApi().navigation.toMatrixToLink(src.url);
+                                            }}
                                         >
                                             <PopOutIcon width="10px" height="10px" />
                                             <span>{src.label}</span>

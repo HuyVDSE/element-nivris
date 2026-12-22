@@ -22,7 +22,6 @@ import ChatSolidIcon from "@vector-im/compound-design-tokens/assets/web/icons/ch
 import ComposerIcon from "@vector-im/compound-design-tokens/assets/web/icons/compose";
 import ListViewIcon from "@vector-im/compound-design-tokens/assets/web/icons/list-view";
 import PlusIcon from "@vector-im/compound-design-tokens/assets/web/icons/plus";
-import StopSolidIcon from "@vector-im/compound-design-tokens/assets/web/icons/stop-solid";
 
 import { useLocalStorageState } from "../useLocalStorageState";
 import { AI_PROVIDER_LABEL, DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type AiProviderId, type NivrisSettings } from "../nivris/types";
@@ -77,24 +76,15 @@ import { getAiProviders, type AiProviderInfo } from "../nivris/helperClient";
 import { matrixLink } from "../nivris/cardProposals";
 import { getCachedAvailableRelease, getInstalledSha, getUpdateState, type NivrisAvailableRelease } from "../nivris/NivrisUpdateChecker";
 import NivrisDoneStore, { NIVRIS_DONE_STORE_CHANGE_EVENT } from "../nivris/NivrisDoneStore";
-import { getModuleApi } from "../nivris/moduleApi";
 import AiProviderPicker from "./AiProviderPicker";
-import CardProposals from "./CardProposals";
+import {
+    AssistantComposer,
+    AssistantToolbar,
+    AssistantTurns,
+    openMessageInElement,
+} from "./AssistantConversation";
 import CardDialog, { type CardDialogInitial } from "./CardDialog";
 import CardsPanel from "./CardsPanel";
-
-/**
- * Jumps to a specific message in Element's own room view. Not a raw `window.location.hash` write
- * (what this used to do) — the Nivris workspace panel is mounted through Element's own space/
- * location router (registerLocationRenderer, see index.tsx), which has no visibility into a plain
- * hash change; leaving the "nivris" space active in Element's internal state while the hash points
- * at a room desyncs the two, and reported live as needing to switch spaces away and back twice to
- * recover. `toMatrixToLink` goes through the module API's own navigation, which keeps that state
- * in sync as part of leaving the module's space, same as clicking a real permalink would.
- */
-function openMessageInElement(roomId: string, eventId: string): void {
-    void getModuleApi().navigation.toMatrixToLink(`https://matrix.to/#/${roomId}/${eventId}`);
-}
 
 const TYPE_ICON: Record<NivrisTrackerType, JSX.Element> = {
     boss: <UserIcon width="13px" height="13px" />,
@@ -1016,163 +1006,12 @@ function linkHostname(url: string): string {
     }
 }
 
-function relTime(ts: number): string {
-    const mins = Math.round((Date.now() - ts) / 60000);
-    if (mins < 1) return "vừa xong";
-    if (mins < 60) return `${mins}p trước`;
-    const hours = Math.round(mins / 60);
-    if (hours < 24) return `${hours}h trước`;
-    return `${Math.round(hours / 24)} ngày trước`;
-}
-
 const ASSISTANT_SUGGESTIONS = [
     "Hôm nay có gì cần tôi trả lời?",
     "Ai đang chờ tôi lâu nhất?",
     "Tìm lại tin nhắn có link file hợp đồng",
     "Tóm tắt những gì đã chốt hôm nay",
 ];
-
-/**
- * Renders an assistant answer, turning its [[k]] citation markers into chips that open the real
- * message in Element. The marker survives in the stored chat text (rather than the answer being
- * pre-rendered) so a reloaded conversation stays just as clickable as a fresh one.
- */
-const AssistantAnswer: React.FC<{ content: string; cited: StoredNivrisMessage[] }> = ({ content, cited }) => (
-    <>
-        {content.split(/(\[\[\d+\]\])/g).map((part, i) => {
-            const marker = part.match(/^\[\[(\d+)\]\]$/);
-            if (!marker) return <span key={i}>{part}</span>;
-            const msg = cited[Number(marker[1]) - 1];
-            if (!msg) return null;
-            return (
-                <button
-                    key={i}
-                    className="mx_NivrisWorkspace_citeChip"
-                    title={`${msg.senderName} · ${msg.roomName} — mở trong Element`}
-                    onClick={() => openMessageInElement(msg.roomId, msg.id)}
-                >
-                    <PopOutIcon width="10px" height="10px" />
-                    {msg.senderName}
-                </button>
-            );
-        })}
-    </>
-);
-
-/** A cited message, rendered as a card that opens it in Element. */
-const AssistantSourceRow: React.FC<{ message: StoredNivrisMessage }> = ({ message }) => (
-    <button
-        className="mx_NivrisWorkspace_sourceCard"
-        onClick={() => openMessageInElement(message.roomId, message.id)}
-        title="Mở trong Element"
-    >
-        <div className="mx_NivrisWorkspace_sourceCardHead">
-            <span className="mx_NivrisWorkspace_sourceCardWho">{message.senderName}</span>
-            <span className="mx_NivrisWorkspace_sourceCardRoom">{message.roomName}</span>
-            <span className="mx_NivrisWorkspace_sourceCardTime">{relTime(message.ts)}</span>
-            <PopOutIcon width="11px" height="11px" />
-        </div>
-        <div className="mx_NivrisWorkspace_sourceCardText">
-            {message.body.length > 180 ? `${message.body.slice(0, 180)}…` : message.body}
-        </div>
-    </button>
-);
-
-const RANGE_TEXT: Record<string, string> = {
-    today: "hôm nay",
-    "3d": "3 ngày gần đây",
-    "7d": "7 ngày gần đây",
-    all: "toàn bộ bộ nhớ đệm",
-};
-
-const MATCH_PAGE = 25;
-
-/** One assistant turn: the answer, the messages it cited, and — on demand — every message the
- * search matched, not just the handful the answer had room to mention. */
-const AssistantReply: React.FC<{
-    message: AssistantChatMessage;
-    onProposalStateChange: (proposalIdx: number, state: "approved" | "dismissed") => void;
-}> = ({ message: m, onProposalStateChange }) => {
-    const [shown, setShown] = useState(0);
-
-    const citedIds = new Set((m.cited ?? []).map((c) => c.id));
-    const rest = (m.matches ?? []).filter((msg) => !citedIds.has(msg.id));
-    // matchTotal counts every hit; `matches` is capped on the way out of askAssistant, so a very
-    // broad search can have more hits than rows available to list here — say so rather than
-    // silently showing fewer than the number on the button.
-    const missing = (m.matchTotal ?? 0) - (m.cited?.length ?? 0) - rest.length;
-    const footnoteParts: string[] = [];
-    if (m.provider) footnoteParts.push(AI_PROVIDER_LABEL[m.provider]);
-    if (m.usedCount) {
-        footnoteParts.push(`đã đọc ${m.usedCount} tin`);
-        if (m.range && RANGE_TEXT[m.range]) footnoteParts.push(RANGE_TEXT[m.range]);
-        if (m.matchTotal) footnoteParts.push(`${m.matchTotal} tin khớp`);
-    }
-
-    return (
-        <div className="mx_NivrisWorkspace_assistantTurn">
-            <div className="mx_NivrisWorkspace_assistantAvatar">
-                <AiIcon width="13px" height="13px" />
-            </div>
-            <div className="mx_NivrisWorkspace_assistantReply">
-                <div className="mx_NivrisWorkspace_assistantText">
-                    <AssistantAnswer content={m.content} cited={m.cited ?? []} />
-                </div>
-                {!!m.proposals?.length && (
-                    <CardProposals
-                        proposals={m.proposals}
-                        states={m.proposalStates ?? {}}
-                        onStateChange={onProposalStateChange}
-                    />
-                )}
-                {!!m.cited?.length && (
-                    <div className="mx_NivrisWorkspace_sourceList">
-                        {m.cited.map((msg) => (
-                            <AssistantSourceRow key={msg.id} message={msg} />
-                        ))}
-                    </div>
-                )}
-
-                {rest.length > 0 && (
-                    <>
-                        {shown > 0 && (
-                            <div className="mx_NivrisWorkspace_sourceList">
-                                {rest.slice(0, shown).map((msg) => (
-                                    <AssistantSourceRow key={msg.id} message={msg} />
-                                ))}
-                            </div>
-                        )}
-                        <div className="mx_NivrisWorkspace_assistantMoreRow">
-                            <button
-                                className="mx_NivrisWorkspace_assistantMoreBtn"
-                                onClick={() => setShown(shown > 0 ? 0 : MATCH_PAGE)}
-                            >
-                                {shown > 0 ? "ẨN DANH SÁCH" : `XEM TẤT CẢ ${rest.length} TIN KHỚP`}
-                            </button>
-                            {shown > 0 && shown < rest.length && (
-                                <button
-                                    className="mx_NivrisWorkspace_assistantMoreBtn"
-                                    onClick={() => setShown(Math.min(rest.length, shown + MATCH_PAGE))}
-                                >
-                                    TẢI THÊM {Math.min(MATCH_PAGE, rest.length - shown)}
-                                </button>
-                            )}
-                            {shown > 0 && missing > 0 && (
-                                <span className="mx_NivrisWorkspace_assistantFootnote">
-                                    (còn {missing} tin nữa — thu hẹp từ khoá để xem)
-                                </span>
-                            )}
-                        </div>
-                    </>
-                )}
-
-                {footnoteParts.length > 0 && (
-                    <div className="mx_NivrisWorkspace_assistantFootnote">{footnoteParts.join(" · ")}</div>
-                )}
-            </div>
-        </div>
-    );
-};
 
 /**
  * The global assistant screen — an ordinary chat, deliberately not a search form: the useful
@@ -1222,175 +1061,81 @@ const AssistantView: React.FC<{
     folder,
     onFolderChange,
     onProposalStateChange,
-}) => {
-    const endRef = useRef<HTMLDivElement>(null);
-    const boxRef = useRef<HTMLTextAreaElement>(null);
-
-    useEffect(() => {
-        endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-    }, [chat, sending, streamText]);
-
-    useEffect(() => {
-        if (!input && boxRef.current) boxRef.current.style.height = "auto";
-    }, [input]);
-
-    return (
-        <div className="mx_NivrisWorkspace_assistant">
-            <div className="mx_NivrisWorkspace_assistantHead">
-                <div>
-                    <div className="mx_NivrisWorkspace_mainHeadName">
-                        <span className="mx_NivrisWorkspace_mainName">Trợ lý</span>
-                        <span className="mx_NivrisWorkspace_typeBadge">TOÀN BỘ PHÒNG</span>
-                    </div>
-                    <div className="mx_NivrisWorkspace_mainSource">
-                        Hỏi bất cứ điều gì về tin nhắn của bạn — tìm lại tin đã quên, tóm tắt, việc cần làm, soạn câu trả lời.
-                    </div>
+}) => (
+    <div className="mx_NivrisWorkspace_assistant">
+        <div className="mx_NivrisWorkspace_assistantHead">
+            <div>
+                <div className="mx_NivrisWorkspace_mainHeadName">
+                    <span className="mx_NivrisWorkspace_mainName">Trợ lý</span>
+                    <span className="mx_NivrisWorkspace_typeBadge">TOÀN BỘ PHÒNG</span>
                 </div>
-                {chat.length > 0 && (
-                    <button className="mx_NivrisWorkspace_assistantNewBtn" onClick={onClear} disabled={sending}>
-                        <ComposerIcon width="12px" height="12px" /> HỘI THOẠI MỚI
-                    </button>
-                )}
+                <div className="mx_NivrisWorkspace_mainSource">
+                    Hỏi bất cứ điều gì về tin nhắn của bạn — tìm lại tin đã quên, tóm tắt, việc cần làm, soạn câu trả lời.
+                </div>
             </div>
-
-            <div className="mx_NivrisWorkspace_assistantBody">
-                {chat.length === 0 && !sending && (
-                    <div className="mx_NivrisWorkspace_assistantWelcome">
-                        <div className="mx_NivrisWorkspace_assistantWelcomeIcon">
-                            <AiIcon width="22px" height="22px" />
-                        </div>
-                        <div className="mx_NivrisWorkspace_assistantWelcomeTitle">Tôi đọc được mọi phòng bạn đang nghe</div>
-                        <div className="mx_NivrisWorkspace_assistantWelcomeSub">
-                            Không nhớ tin nhắn đó ở đâu cũng không sao — cứ mô tả bằng lời, tôi tìm và mở giúp.
-                        </div>
-                        <div className="mx_NivrisWorkspace_assistantSuggestions">
-                            {ASSISTANT_SUGGESTIONS.map((q) => (
-                                <button key={q} onClick={() => onSend(q)} disabled={!configured}>
-                                    {q}
-                                </button>
-                            ))}
-                        </div>
-                        {!configured && (
-                            <button className="mx_NivrisWorkspace_storageSecondaryBtn" onClick={onOpenSettings}>
-                                CHƯA CẤU HÌNH AI — MỞ CÀI ĐẶT
-                            </button>
-                        )}
-                    </div>
-                )}
-
-                {chat.map((m, i) =>
-                    m.role === "user" ? (
-                        <div className="mx_NivrisWorkspace_assistantTurn mx_NivrisWorkspace_assistantTurn_user" key={i}>
-                            <div className="mx_NivrisWorkspace_chatBubble mx_NivrisWorkspace_chatBubble_user">{m.content}</div>
-                        </div>
-                    ) : (
-                        <AssistantReply
-                            key={m.ts}
-                            message={m}
-                            onProposalStateChange={(pIdx, st) => onProposalStateChange(m.ts, pIdx, st)}
-                        />
-                    ),
-                )}
-
-                {sending && (
-                    <div className="mx_NivrisWorkspace_assistantTurn">
-                        <div className="mx_NivrisWorkspace_assistantAvatar">
-                            <AiIcon width="13px" height="13px" />
-                        </div>
-                        <div className="mx_NivrisWorkspace_assistantReply">
-                            {streamText ? (
-                                <div className="mx_NivrisWorkspace_assistantText">{streamText}</div>
-                            ) : (
-                                <div className="mx_NivrisWorkspace_assistantTyping">
-                                    <span className="mx_NivrisWorkspace_spinner" /> đang đọc tin nhắn…
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                )}
-                <div ref={endRef} />
-            </div>
-
-            <div className="mx_NivrisWorkspace_assistantBar">
-                <AiProviderPicker
-                    compact
-                    value={chatProvider}
-                    onChange={onChatProviderChange}
-                    providers={providersInfo}
-                    disabled={sending}
-                />
-                <button
-                    type="button"
-                    className={`mx_NivrisWorkspace_assistantToggle ${brainstorm ? "mx_NivrisWorkspace_assistantToggle_active" : ""}`}
-                    onClick={() => onBrainstormChange(!brainstorm)}
-                    disabled={sending}
-                    title="Chế độ brainstorm: hỏi từng câu, nêu phương án và đánh đổi"
-                >
-                    Brainstorm
+            {chat.length > 0 && (
+                <button className="mx_NivrisWorkspace_assistantNewBtn" onClick={onClear} disabled={sending}>
+                    <ComposerIcon width="12px" height="12px" /> HỘI THOẠI MỚI
                 </button>
-                {canReadFolder && (
-                    <select
-                        className="mx_NivrisProviderSelect"
-                        value={folder}
-                        onChange={(e) => onFolderChange(e.target.value)}
-                        disabled={sending}
-                        title="Cho phép AI đọc thư mục dự án"
-                    >
-                        <option value="">Không gắn thư mục</option>
-                        {folders.map((f) => (
-                            <option key={f} value={f}>
-                                {f}
-                            </option>
-                        ))}
-                    </select>
-                )}
-            </div>
-
-            <div className="mx_NivrisWorkspace_assistantComposer">
-                <textarea
-                    ref={boxRef}
-                    placeholder={configured ? "Nhắn cho trợ lý…" : "Cần cấu hình AI trong Cài đặt trước khi trò chuyện"}
-                    value={input}
-                    onChange={(e) => {
-                        onInputChange(e.target.value);
-                        // Grow with the text up to the CSS max-height, like any chat composer —
-                        // rows={1} alone would keep a multi-line draft scrolling inside one line.
-                        e.target.style.height = "auto";
-                        e.target.style.height = `${e.target.scrollHeight}px`;
-                    }}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                            e.preventDefault();
-                            onSend(input);
-                        }
-                    }}
-                    disabled={sending}
-                    rows={1}
-                />
-                {sending ? (
-                    <button
-                        type="button"
-                        className="mx_NivrisWorkspace_assistantStop"
-                        onClick={onStop}
-                        title="Dừng"
-                    >
-                        <StopSolidIcon width="14px" height="14px" />
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        className="mx_NivrisWorkspace_assistantSend"
-                        onClick={() => onSend(input)}
-                        disabled={!input.trim()}
-                        title="Gửi (Enter)"
-                    >
-                        <AiIcon width="14px" height="14px" />
-                    </button>
-                )}
-            </div>
+            )}
         </div>
-    );
-};
+
+        <div className="mx_NivrisWorkspace_assistantBody">
+            {chat.length === 0 && !sending && (
+                <div className="mx_NivrisWorkspace_assistantWelcome">
+                    <div className="mx_NivrisWorkspace_assistantWelcomeIcon">
+                        <AiIcon width="22px" height="22px" />
+                    </div>
+                    <div className="mx_NivrisWorkspace_assistantWelcomeTitle">Tôi đọc được mọi phòng bạn đang nghe</div>
+                    <div className="mx_NivrisWorkspace_assistantWelcomeSub">
+                        Không nhớ tin nhắn đó ở đâu cũng không sao — cứ mô tả bằng lời, tôi tìm và mở giúp.
+                    </div>
+                    <div className="mx_NivrisWorkspace_assistantSuggestions">
+                        {ASSISTANT_SUGGESTIONS.map((q) => (
+                            <button key={q} onClick={() => onSend(q)} disabled={!configured}>
+                                {q}
+                            </button>
+                        ))}
+                    </div>
+                    {!configured && (
+                        <button className="mx_NivrisWorkspace_storageSecondaryBtn" onClick={onOpenSettings}>
+                            CHƯA CẤU HÌNH AI — MỞ CÀI ĐẶT
+                        </button>
+                    )}
+                </div>
+            )}
+
+            <AssistantTurns
+                chat={chat}
+                sending={sending}
+                streamText={streamText}
+                onProposalStateChange={onProposalStateChange}
+            />
+        </div>
+
+        <AssistantToolbar
+            provider={chatProvider}
+            onProviderChange={onChatProviderChange}
+            providers={providersInfo}
+            brainstorm={brainstorm}
+            onBrainstormChange={onBrainstormChange}
+            folders={folders}
+            folder={folder}
+            onFolderChange={onFolderChange}
+            canReadFolder={canReadFolder}
+            disabled={sending}
+        />
+
+        <AssistantComposer
+            value={input}
+            onChange={onInputChange}
+            onSend={onSend}
+            onStop={onStop}
+            sending={sending}
+            placeholder={configured ? "Nhắn cho trợ lý…" : "Cần cấu hình AI trong Cài đặt trước khi trò chuyện"}
+        />
+    </div>
+);
 
 const HomeOverviewView: React.FC<{
     trackers: NivrisUserTracker[];

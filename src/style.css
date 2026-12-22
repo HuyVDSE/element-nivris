@@ -1458,6 +1458,44 @@ body[class*="cpd-theme-dark"],
     white-space: pre-wrap;
     word-break: break-word;
 }
+.mx_NivrisWorkspace_assistantText_error { color: var(--jv-danger); }
+
+.mx_NivrisDraft {
+    padding: 10px 12px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 8px;
+    background-color: var(--jv-surface);
+    font: 400 calc(13px * var(--jv-font-scale))/1.65 var(--jv-sans);
+    color: var(--jv-body);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mx_NivrisWorkspace_assistantActions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.mx_NivrisCopyBtn,
+.mx_NivrisRetryBtn {
+    appearance: none;
+    padding: 4px 10px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+    color: var(--jv-muted);
+    font: 500 calc(11px * var(--jv-font-scale)) var(--jv-sans);
+    cursor: pointer;
+}
+.mx_NivrisCopyBtn:hover {
+    border-color: var(--jv-teal);
+    color: var(--jv-teal);
+}
+.mx_NivrisRetryBtn:hover {
+    border-color: var(--jv-danger);
+    color: var(--jv-danger);
+}
 
 .mx_NivrisWorkspace_assistantTyping {
     display: flex;
