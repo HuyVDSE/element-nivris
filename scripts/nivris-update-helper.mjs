@@ -36,6 +36,8 @@ import {
     checkWritePermission,
     canWriteToResourcesDir,
 } from "./lib/apply-update.mjs";
+import { createAiRoutes } from "./lib/ai/routes.mjs";
+import { createRunner } from "./lib/ai/runner.mjs";
 
 // Three earlier attempts at locating this file's own directory all failed on a real Windows
 // install, confirmed from crash logs — trying to self-discover "where am I really running from"
@@ -79,8 +81,14 @@ function loadConfig() {
     return JSON.parse(fs.readFileSync(configPath, "utf-8"));
 }
 
-// { port: number, token: string, repo: "owner/name" }
+// { port: number, token: string, repo: "owner/name", ai?: {...}, vault?: {...} }
 const config = loadConfig();
+const aiRunner = createRunner();
+const handleAiRoute = createAiRoutes({
+    config,
+    workDir: path.join(helperDir, "ai-workdir"),
+    runner: aiRunner,
+});
 
 let progress = { percent: 0, label: "", done: true, ok: true, message: "" };
 let updating = false;
@@ -255,10 +263,10 @@ function authorized(req) {
     return typeof token === "string" && token === config.token;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
     res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
     res.setHeader("Access-Control-Allow-Headers", "X-Nivris-Token, Content-Type");
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
 
     // Preflight has no custom headers of its own to check — must succeed unconditionally so the
     // browser retries the real request, which IS gated by the token below.
@@ -308,8 +316,30 @@ const server = http.createServer((req, res) => {
         return;
     }
 
+    try {
+        if (await handleAiRoute(req, res)) return;
+    } catch (e) {
+        log(`Lỗi route AI/Cards: ${e instanceof Error ? e.message : String(e)}`);
+        // Đang stream dở thì không ghi header lần nữa được: writeHead sẽ ném và làm sập helper.
+        if (res.headersSent) {
+            res.end();
+        } else {
+            res.writeHead(500, { "content-type": "application/json" }).end(
+                JSON.stringify({ error: "internal", message: "Lỗi nội bộ khi xử lý yêu cầu." }),
+            );
+        }
+        return;
+    }
+
     res.writeHead(404).end();
 });
+
+for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, () => {
+        aiRunner.stopAll();
+        process.exit(0);
+    });
+}
 
 server.on("error", (e) => {
     if (e.code === "EADDRINUSE") {

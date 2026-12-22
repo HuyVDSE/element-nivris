@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
+import { askCli } from "./helperClient";
 import { type NivrisSettings } from "./types";
 
 const ANTHROPIC_VERSION = "2023-06-01";
@@ -21,14 +22,42 @@ export interface NivrisMessage {
     content: string;
 }
 
+export interface AskNivrisOptions {
+    onDelta?: (textSoFar: string) => void;
+    signal?: AbortSignal;
+    folder?: string;
+}
+
+function isAbortError(err: unknown, signal?: AbortSignal): boolean {
+    if (signal?.aborted) return true;
+    return err instanceof DOMException && err.name === "AbortError";
+}
+
 /**
- * Calls an Anthropic-compatible `/v1/messages` endpoint and returns the assistant's text reply.
- *
- * The base URL is configurable so this also works against Anthropic-compatible proxies/gateways,
- * not just the official api.anthropic.com endpoint. `messages` carries the full turn history so
- * the model has proper conversational context, not just the latest message in isolation.
+ * Calls the configured AI provider — either a local AI CLI via the helper or an Anthropic-compatible
+ * `/v1/messages` endpoint — and returns the assistant's text reply. Never falls back to another provider.
  */
-export async function askNivris(settings: NivrisSettings, systemPrompt: string, messages: NivrisMessage[]): Promise<string> {
+export async function askNivris(
+    settings: NivrisSettings,
+    systemPrompt: string,
+    messages: NivrisMessage[],
+    opts?: AskNivrisOptions,
+): Promise<string> {
+    const provider = settings.provider ?? "api";
+
+    if (provider !== "api") {
+        const model = settings.cliModels?.[provider]?.trim() || undefined;
+        try {
+            return await askCli(
+                { provider, model, system: systemPrompt, messages, folder: opts?.folder },
+                { onDelta: opts?.onDelta, signal: opts?.signal },
+            );
+        } catch (e) {
+            if (isAbortError(e, opts?.signal)) throw e;
+            throw new NivrisApiError(e instanceof Error ? e.message : String(e));
+        }
+    }
+
     const baseUrl = settings.baseUrl.trim().replace(/\/+$/, "");
     const url = `${baseUrl}/v1/messages`;
 
@@ -49,8 +78,10 @@ export async function askNivris(settings: NivrisSettings, systemPrompt: string, 
                 system: systemPrompt,
                 messages,
             }),
+            signal: opts?.signal,
         });
     } catch (e) {
+        if (isAbortError(e, opts?.signal)) throw e;
         throw new NivrisApiError(`Không thể kết nối tới API: ${e instanceof Error ? e.message : String(e)}`);
     }
 

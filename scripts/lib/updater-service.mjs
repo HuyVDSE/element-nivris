@@ -40,6 +40,28 @@ function systemdUnitPath() {
 }
 
 /**
+ * Ghi helper-config.json mà vẫn giữ lại các khóa do người dùng cấu hình (như `ai`, `vault`).
+ * Nếu file cũ bị hỏng hoặc không phải đối tượng JSON thì coi như rỗng.
+ */
+export function writeHelperConfig(dir, { port, token, repo }) {
+    fs.mkdirSync(dir, { recursive: true });
+    const cfgPath = path.join(dir, "helper-config.json");
+    let existing = {};
+    if (fs.existsSync(cfgPath)) {
+        try {
+            const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                existing = parsed;
+            }
+        } catch {
+            // file cũ hỏng -> coi như rỗng
+        }
+    }
+    const merged = { ...existing, port, token, repo };
+    fs.writeFileSync(cfgPath, JSON.stringify(merged, null, 4));
+}
+
+/**
  * Bundles the helper script + its ./lib deps (including @electron/asar, needed to re-extract a
  * fresh webapp.asar after Element's own auto-updater wipes the patch) into a single self-contained
  * file at a stable location, independent of the ephemeral npx-fetched repo checkout that's running
@@ -69,7 +91,7 @@ export async function installHelperFiles({ scriptsDir, repo, log }) {
     await bundleHelperScript(path.join(scriptsDir, "nivris-update-helper.mjs"), path.join(dir, "nivris-update-helper.mjs"));
 
     const token = crypto.randomBytes(16).toString("hex");
-    fs.writeFileSync(path.join(dir, "helper-config.json"), JSON.stringify({ port: HELPER_PORT, token, repo }, null, 4));
+    writeHelperConfig(dir, { port: HELPER_PORT, token, repo });
     log?.(`Đã cài helper cập nhật nền tại ${dir}`);
     return { dir, token, port: HELPER_PORT };
 }

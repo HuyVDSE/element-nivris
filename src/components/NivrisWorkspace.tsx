@@ -20,9 +20,12 @@ import BlockIcon from "@vector-im/compound-design-tokens/assets/web/icons/block"
 import DocumentIcon from "@vector-im/compound-design-tokens/assets/web/icons/document";
 import ChatSolidIcon from "@vector-im/compound-design-tokens/assets/web/icons/chat-solid";
 import ComposerIcon from "@vector-im/compound-design-tokens/assets/web/icons/compose";
+import ListViewIcon from "@vector-im/compound-design-tokens/assets/web/icons/list-view";
+import PlusIcon from "@vector-im/compound-design-tokens/assets/web/icons/plus";
+import StopSolidIcon from "@vector-im/compound-design-tokens/assets/web/icons/stop-solid";
 
 import { useLocalStorageState } from "../useLocalStorageState";
-import { DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type NivrisSettings } from "../nivris/types";
+import { AI_PROVIDER_LABEL, DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type AiProviderId, type NivrisSettings } from "../nivris/types";
 import { JOB_TITLE_OPTIONS, type JobTitleValue } from "../nivris/constants";
 import NivrisTrackerStore, {
     NIVRIS_TRACKER_STORE_CHANGE_EVENT,
@@ -61,9 +64,15 @@ import NivrisReportStore, {
 } from "../nivris/NivrisReportStore";
 import NivrisEntityPicker, { type NivrisPickerEntity } from "./NivrisEntityPicker";
 import { askAssistant, type AssistantChatMessage } from "../nivris/NivrisAssistant";
+import { getAiProviders, type AiProviderInfo } from "../nivris/helperClient";
+import { matrixLink } from "../nivris/cardProposals";
 import { getCachedAvailableRelease, getInstalledSha, getUpdateState, type NivrisAvailableRelease } from "../nivris/NivrisUpdateChecker";
 import NivrisDoneStore, { NIVRIS_DONE_STORE_CHANGE_EVENT } from "../nivris/NivrisDoneStore";
 import { getModuleApi } from "../nivris/moduleApi";
+import AiProviderPicker from "./AiProviderPicker";
+import CardProposals from "./CardProposals";
+import CardDialog, { type CardDialogInitial } from "./CardDialog";
+import CardsPanel from "./CardsPanel";
 
 /**
  * Jumps to a specific message in Element's own room view. Not a raw `window.location.hash` write
@@ -157,13 +166,27 @@ const NivrisWorkspace: React.FC = () => {
     const [search, setSearch] = useState("");
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [reportOpen, setReportOpen] = useState(false);
+    const [cardsOpen, setCardsOpen] = useState(false);
+    const [cardDialogInitial, setCardDialogInitial] = useState<CardDialogInitial | null>(null);
     // The global assistant chat lives on the workspace (and in localStorage), not inside
     // AssistantView, so the conversation survives bouncing out to a session or to Element to check
     // a cited message — and survives a restart, same as any other chat app.
     const [assistantOpen, setAssistantOpen] = useState(false);
     const [assistantChat, setAssistantChat] = useLocalStorageState<AssistantChatMessage[]>("assistant_global_chat", []);
+    const [chatProvider, setChatProvider] = useLocalStorageState<AiProviderId | null>("assistant_chat_provider", null);
     const [assistantInput, setAssistantInput] = useState("");
     const [assistantSending, setAssistantSending] = useState(false);
+    const [assistantStreamText, setAssistantStreamText] = useState("");
+    const [assistantBrainstorm, setAssistantBrainstorm] = useState(false);
+    const [assistantFolder, setAssistantFolder] = useState("");
+    const [providersInfo, setProvidersInfo] = useState<AiProviderInfo[] | null>(null);
+    const [providersFolders, setProvidersFolders] = useState<string[]>([]);
+    const [providersLoading, setProvidersLoading] = useState(false);
+    const [providersError, setProvidersError] = useState<string | null>(null);
+    const assistantAbortRef = useRef<AbortController | null>(null);
+    const assistantStreamRef = useRef("");
+    const assistantChatRef = useRef(assistantChat);
+    assistantChatRef.current = assistantChat;
     const [selectedMessage, setSelectedMessage] = useState<StoredNivrisMessage | null>(null);
     const [inspectorTab, setInspectorTab] = useState<"message" | "info" | "chat">("info");
     const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
@@ -337,24 +360,80 @@ const NivrisWorkspace: React.FC = () => {
         }
     };
 
+    useEffect(() => {
+        if (!assistantOpen && !settingsOpen) return;
+        let cancelled = false;
+        setProvidersLoading(true);
+        setProvidersError(null);
+        void getAiProviders()
+            .then((res) => {
+                if (cancelled) return;
+                setProvidersInfo(res.providers);
+                setProvidersFolders(res.folders);
+            })
+            .catch((e) => {
+                if (cancelled) return;
+                setProvidersError(e instanceof Error ? e.message : String(e));
+            })
+            .finally(() => {
+                if (!cancelled) setProvidersLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [assistantOpen, settingsOpen]);
+
+    const effectiveChatProvider: AiProviderId = chatProvider ?? settings.provider ?? "api";
+    const activeChatProviderInfo =
+        effectiveChatProvider === "api" ? null : providersInfo?.find((p) => p.id === effectiveChatProvider) ?? null;
+    const chatCanReadFolder = !!activeChatProviderInfo?.capabilities.folderRead && providersFolders.length > 0;
+
+    const handleChatProviderChange = (next: AiProviderId): void => {
+        setChatProvider(next);
+        const nextInfo = next === "api" ? null : providersInfo?.find((p) => p.id === next) ?? null;
+        if (!nextInfo?.capabilities.folderRead) {
+            setAssistantFolder("");
+        }
+    };
+
     const onSendAssistant = async (question: string): Promise<void> => {
         const trimmed = question.trim();
         if (!trimmed || assistantSending) return;
-        if (!isNivrisConfigured(settings)) {
+        const effectiveSettings: NivrisSettings = { ...settings, provider: effectiveChatProvider };
+        if (!isNivrisConfigured(effectiveSettings)) {
             setAssistantOpen(false);
             setSettingsOpen(true);
             return;
         }
-        const priorChat = assistantChat;
-        setAssistantChat([...priorChat, { role: "user", content: trimmed, ts: Date.now() }]);
+        const priorChat = assistantChatRef.current;
+        const userMsg: AssistantChatMessage = { role: "user", content: trimmed, ts: Date.now() };
+        const withUser = [...priorChat, userMsg];
+        setAssistantChat(withUser);
         setAssistantInput("");
         setAssistantSending(true);
+        assistantStreamRef.current = "";
+        setAssistantStreamText("");
+
+        const controller = new AbortController();
+        assistantAbortRef.current = controller;
+        const folderToUse =
+            chatCanReadFolder && assistantFolder && providersFolders.includes(assistantFolder) ? assistantFolder : undefined;
+
         try {
-            const result = await askAssistant(settings, trimmed, priorChat);
+            const result = await askAssistant(effectiveSettings, trimmed, priorChat, {
+                onDelta: (textSoFar) => {
+                    assistantStreamRef.current = textSoFar;
+                    setAssistantStreamText(textSoFar);
+                },
+                signal: controller.signal,
+                folder: folderToUse,
+                brainstorm: assistantBrainstorm,
+            });
+            // Read the ref, not `withUser`: a card proposal approved while this answer was streaming
+            // must stay marked, or its button comes back and a second click duplicates the card.
             setAssistantChat(
                 [
-                    ...priorChat,
-                    { role: "user" as const, content: trimmed, ts: Date.now() },
+                    ...assistantChatRef.current,
                     {
                         role: "assistant" as const,
                         content: result.answer,
@@ -364,14 +443,50 @@ const NivrisWorkspace: React.FC = () => {
                         matches: result.matches,
                         matchTotal: result.matchTotal,
                         range: result.range,
+                        provider: result.provider,
+                        proposals: result.proposals,
                     },
                     // Each turn carries its full match list, so an unbounded history would grow the
                     // localStorage entry without limit — keep the recent conversation, drop the tail.
                 ].slice(-30),
             );
+        } catch (e) {
+            const stopped = controller.signal.aborted || (e instanceof DOMException && e.name === "AbortError");
+            const partial = assistantStreamRef.current.trim();
+            const note = stopped ? "(đã dừng)" : `Lỗi: ${e instanceof Error ? e.message : String(e)}`;
+            setAssistantChat(
+                [
+                    ...assistantChatRef.current,
+                    {
+                        role: "assistant" as const,
+                        content: partial ? `${partial}\n\n${note}` : note,
+                        ts: Date.now(),
+                        provider: effectiveChatProvider,
+                    },
+                ].slice(-30),
+            );
         } finally {
+            assistantAbortRef.current = null;
+            assistantStreamRef.current = "";
+            setAssistantStreamText("");
             setAssistantSending(false);
         }
+    };
+
+    const onStopAssistant = (): void => {
+        assistantAbortRef.current?.abort();
+    };
+
+    // Keyed by timestamp: indexes shift when the history is trimmed to its last 30 entries.
+    const onProposalStateChange = (msgTs: number, proposalIdx: number, state: "approved" | "dismissed"): void => {
+        const next = assistantChatRef.current.map((m) =>
+            m.role === "assistant" && m.ts === msgTs
+                ? { ...m, proposalStates: { ...(m.proposalStates ?? {}), [proposalIdx]: state } }
+                : m,
+        );
+        // Two approvals can land before the next render; keep the ref current so neither is lost.
+        assistantChatRef.current = next;
+        setAssistantChat(next);
     };
 
     useEffect(() => {
@@ -418,6 +533,7 @@ const NivrisWorkspace: React.FC = () => {
                             setSettingsOpen(false);
                             setReportOpen(false);
                             setAssistantOpen(false);
+                            setCardsOpen(false);
                         }}
                     >
                         <HomeIcon width="15px" height="15px" />
@@ -429,9 +545,22 @@ const NivrisWorkspace: React.FC = () => {
                             setAssistantOpen((v) => !v);
                             setSettingsOpen(false);
                             setReportOpen(false);
+                            setCardsOpen(false);
                         }}
                     >
                         <ChatSolidIcon width="15px" height="15px" />
+                    </button>
+                    <button
+                        className={`mx_NivrisWorkspace_iconBtn ${cardsOpen ? "mx_NivrisWorkspace_iconBtn_active" : ""}`}
+                        title="Thẻ việc"
+                        onClick={() => {
+                            setCardsOpen((v) => !v);
+                            setAssistantOpen(false);
+                            setSettingsOpen(false);
+                            setReportOpen(false);
+                        }}
+                    >
+                        <ListViewIcon width="15px" height="15px" />
                     </button>
                     <button
                         className={`mx_NivrisWorkspace_iconBtn ${reportOpen ? "mx_NivrisWorkspace_iconBtn_active" : ""}`}
@@ -440,6 +569,7 @@ const NivrisWorkspace: React.FC = () => {
                             setReportOpen((v) => !v);
                             setAssistantOpen(false);
                             setSettingsOpen(false);
+                            setCardsOpen(false);
                         }}
                     >
                         <DocumentIcon width="15px" height="15px" />
@@ -451,6 +581,7 @@ const NivrisWorkspace: React.FC = () => {
                             setSettingsOpen((v) => !v);
                             setAssistantOpen(false);
                             setReportOpen(false);
+                            setCardsOpen(false);
                         }}
                     >
                         <SettingsIcon width="15px" height="15px" />
@@ -602,7 +733,12 @@ const NivrisWorkspace: React.FC = () => {
                                                         <span className="mx_NivrisWorkspace_spinner mx_NivrisWorkspace_spinner_lg" />
                                                         <div>
                                                             <div className="mx_NivrisWorkspace_aiLoadingTitle">Đang đọc {activeMetrics?.total ?? 0} tin nhắn…</div>
-                                                            <div className="mx_NivrisWorkspace_aiLoadingSub">Gửi tới {settings.baseUrl || "endpoint chưa cấu hình"}</div>
+                                                            <div className="mx_NivrisWorkspace_aiLoadingSub">
+                                                                Gửi tới{" "}
+                                                                {settings.provider && settings.provider !== "api"
+                                                                    ? AI_PROVIDER_LABEL[settings.provider]
+                                                                    : settings.baseUrl || "endpoint chưa cấu hình"}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 ) : !isNivrisConfigured(settings) ? (
@@ -723,6 +859,23 @@ const NivrisWorkspace: React.FC = () => {
                                                                         </button>
                                                                         <button
                                                                             className="mx_NivrisWorkspace_feedRowAction"
+                                                                            title="Tạo thẻ"
+                                                                            onClick={() =>
+                                                                                setCardDialogInitial({
+                                                                                    title: "",
+                                                                                    sources: [
+                                                                                        {
+                                                                                            label: `${p.message.senderName} (${p.message.roomName})`,
+                                                                                            url: matrixLink(p.message.roomId, p.message.id),
+                                                                                        },
+                                                                                    ],
+                                                                                })
+                                                                            }
+                                                                        >
+                                                                            <PlusIcon width="13px" height="13px" />
+                                                                        </button>
+                                                                        <button
+                                                                            className="mx_NivrisWorkspace_feedRowAction"
                                                                             title="Mở trong Element"
                                                                             onClick={() => openMessageInElement(p.message.roomId, p.message.id)}
                                                                         >
@@ -769,12 +922,38 @@ const NivrisWorkspace: React.FC = () => {
                         input={assistantInput}
                         onInputChange={setAssistantInput}
                         sending={assistantSending}
+                        streamText={assistantStreamText}
                         onSend={(q) => void onSendAssistant(q)}
-                        configured={isNivrisConfigured(settings)}
+                        onStop={onStopAssistant}
+                        configured={isNivrisConfigured({ ...settings, provider: effectiveChatProvider })}
                         onOpenSettings={() => { setAssistantOpen(false); setSettingsOpen(true); }}
                         onClear={() => setAssistantChat([])}
+                        chatProvider={effectiveChatProvider}
+                        onChatProviderChange={handleChatProviderChange}
+                        providersInfo={providersInfo}
+                        brainstorm={assistantBrainstorm}
+                        onBrainstormChange={setAssistantBrainstorm}
+                        canReadFolder={chatCanReadFolder}
+                        folders={providersFolders}
+                        folder={assistantFolder}
+                        onFolderChange={setAssistantFolder}
+                        onProposalStateChange={onProposalStateChange}
                     />
                 </NivrisModal>
+            )}
+
+            {cardsOpen && (
+                <NivrisModal title="THẺ VIỆC" onClose={() => setCardsOpen(false)}>
+                    <CardsPanel />
+                </NivrisModal>
+            )}
+
+            {cardDialogInitial && (
+                <CardDialog
+                    initial={cardDialogInitial}
+                    onClose={() => setCardDialogInitial(null)}
+                    onSaved={() => setCardDialogInitial(null)}
+                />
             )}
 
             {reportOpen && (
@@ -790,6 +969,9 @@ const NivrisWorkspace: React.FC = () => {
             {settingsOpen && (
                 <SettingsPanel
                     settings={settings}
+                    providersInfo={providersInfo}
+                    providersLoading={providersLoading}
+                    providersError={providersError}
                     onClose={() => setSettingsOpen(false)}
                     onSave={(s) => setSettings(s)}
                     onChangeIgnoredRooms={(ignoredRoomIds) => setSettings({ ...settings, ignoredRoomIds })}
@@ -889,7 +1071,10 @@ const MATCH_PAGE = 25;
 
 /** One assistant turn: the answer, the messages it cited, and — on demand — every message the
  * search matched, not just the handful the answer had room to mention. */
-const AssistantReply: React.FC<{ message: AssistantChatMessage }> = ({ message: m }) => {
+const AssistantReply: React.FC<{
+    message: AssistantChatMessage;
+    onProposalStateChange: (proposalIdx: number, state: "approved" | "dismissed") => void;
+}> = ({ message: m, onProposalStateChange }) => {
     const [shown, setShown] = useState(0);
 
     const citedIds = new Set((m.cited ?? []).map((c) => c.id));
@@ -898,6 +1083,13 @@ const AssistantReply: React.FC<{ message: AssistantChatMessage }> = ({ message: 
     // broad search can have more hits than rows available to list here — say so rather than
     // silently showing fewer than the number on the button.
     const missing = (m.matchTotal ?? 0) - (m.cited?.length ?? 0) - rest.length;
+    const footnoteParts: string[] = [];
+    if (m.provider) footnoteParts.push(AI_PROVIDER_LABEL[m.provider]);
+    if (m.usedCount) {
+        footnoteParts.push(`đã đọc ${m.usedCount} tin`);
+        if (m.range && RANGE_TEXT[m.range]) footnoteParts.push(RANGE_TEXT[m.range]);
+        if (m.matchTotal) footnoteParts.push(`${m.matchTotal} tin khớp`);
+    }
 
     return (
         <div className="mx_NivrisWorkspace_assistantTurn">
@@ -908,6 +1100,13 @@ const AssistantReply: React.FC<{ message: AssistantChatMessage }> = ({ message: 
                 <div className="mx_NivrisWorkspace_assistantText">
                     <AssistantAnswer content={m.content} cited={m.cited ?? []} />
                 </div>
+                {!!m.proposals?.length && (
+                    <CardProposals
+                        proposals={m.proposals}
+                        states={m.proposalStates ?? {}}
+                        onStateChange={onProposalStateChange}
+                    />
+                )}
                 {!!m.cited?.length && (
                     <div className="mx_NivrisWorkspace_sourceList">
                         {m.cited.map((msg) => (
@@ -949,11 +1148,8 @@ const AssistantReply: React.FC<{ message: AssistantChatMessage }> = ({ message: 
                     </>
                 )}
 
-                {!!m.usedCount && (
-                    <div className="mx_NivrisWorkspace_assistantFootnote">
-                        đã đọc {m.usedCount} tin{m.range ? ` · ${RANGE_TEXT[m.range] ?? ""}` : ""}
-                        {m.matchTotal ? ` · ${m.matchTotal} tin khớp` : ""}
-                    </div>
+                {footnoteParts.length > 0 && (
+                    <div className="mx_NivrisWorkspace_assistantFootnote">{footnoteParts.join(" · ")}</div>
                 )}
             </div>
         </div>
@@ -971,17 +1167,50 @@ const AssistantView: React.FC<{
     input: string;
     onInputChange: (v: string) => void;
     sending: boolean;
+    streamText: string;
     onSend: (question: string) => void;
+    onStop: () => void;
     configured: boolean;
     onOpenSettings: () => void;
     onClear: () => void;
-}> = ({ chat, input, onInputChange, sending, onSend, configured, onOpenSettings, onClear }) => {
+    chatProvider: AiProviderId;
+    onChatProviderChange: (p: AiProviderId) => void;
+    providersInfo: AiProviderInfo[] | null;
+    brainstorm: boolean;
+    onBrainstormChange: (v: boolean) => void;
+    canReadFolder: boolean;
+    folders: string[];
+    folder: string;
+    onFolderChange: (v: string) => void;
+    onProposalStateChange: (msgTs: number, proposalIdx: number, state: "approved" | "dismissed") => void;
+}> = ({
+    chat,
+    input,
+    onInputChange,
+    sending,
+    streamText,
+    onSend,
+    onStop,
+    configured,
+    onOpenSettings,
+    onClear,
+    chatProvider,
+    onChatProviderChange,
+    providersInfo,
+    brainstorm,
+    onBrainstormChange,
+    canReadFolder,
+    folders,
+    folder,
+    onFolderChange,
+    onProposalStateChange,
+}) => {
     const endRef = useRef<HTMLDivElement>(null);
     const boxRef = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-    }, [chat, sending]);
+    }, [chat, sending, streamText]);
 
     useEffect(() => {
         if (!input && boxRef.current) boxRef.current.style.height = "auto";
@@ -1037,7 +1266,11 @@ const AssistantView: React.FC<{
                             <div className="mx_NivrisWorkspace_chatBubble mx_NivrisWorkspace_chatBubble_user">{m.content}</div>
                         </div>
                     ) : (
-                        <AssistantReply key={i} message={m} />
+                        <AssistantReply
+                            key={m.ts}
+                            message={m}
+                            onProposalStateChange={(pIdx, st) => onProposalStateChange(m.ts, pIdx, st)}
+                        />
                     ),
                 )}
 
@@ -1047,13 +1280,52 @@ const AssistantView: React.FC<{
                             <AiIcon width="13px" height="13px" />
                         </div>
                         <div className="mx_NivrisWorkspace_assistantReply">
-                            <div className="mx_NivrisWorkspace_assistantTyping">
-                                <span className="mx_NivrisWorkspace_spinner" /> đang đọc tin nhắn…
-                            </div>
+                            {streamText ? (
+                                <div className="mx_NivrisWorkspace_assistantText">{streamText}</div>
+                            ) : (
+                                <div className="mx_NivrisWorkspace_assistantTyping">
+                                    <span className="mx_NivrisWorkspace_spinner" /> đang đọc tin nhắn…
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}
                 <div ref={endRef} />
+            </div>
+
+            <div className="mx_NivrisWorkspace_assistantBar">
+                <AiProviderPicker
+                    compact
+                    value={chatProvider}
+                    onChange={onChatProviderChange}
+                    providers={providersInfo}
+                    disabled={sending}
+                />
+                <button
+                    type="button"
+                    className={`mx_NivrisWorkspace_assistantToggle ${brainstorm ? "mx_NivrisWorkspace_assistantToggle_active" : ""}`}
+                    onClick={() => onBrainstormChange(!brainstorm)}
+                    disabled={sending}
+                    title="Chế độ brainstorm: hỏi từng câu, nêu phương án và đánh đổi"
+                >
+                    Brainstorm
+                </button>
+                {canReadFolder && (
+                    <select
+                        className="mx_NivrisProviderSelect"
+                        value={folder}
+                        onChange={(e) => onFolderChange(e.target.value)}
+                        disabled={sending}
+                        title="Cho phép AI đọc thư mục dự án"
+                    >
+                        <option value="">Không gắn thư mục</option>
+                        {folders.map((f) => (
+                            <option key={f} value={f}>
+                                {f}
+                            </option>
+                        ))}
+                    </select>
+                )}
             </div>
 
             <div className="mx_NivrisWorkspace_assistantComposer">
@@ -1077,14 +1349,26 @@ const AssistantView: React.FC<{
                     disabled={sending}
                     rows={1}
                 />
-                <button
-                    className="mx_NivrisWorkspace_assistantSend"
-                    onClick={() => onSend(input)}
-                    disabled={sending || !input.trim()}
-                    title="Gửi (Enter)"
-                >
-                    {sending ? <span className="mx_NivrisWorkspace_spinner" /> : <AiIcon width="14px" height="14px" />}
-                </button>
+                {sending ? (
+                    <button
+                        type="button"
+                        className="mx_NivrisWorkspace_assistantStop"
+                        onClick={onStop}
+                        title="Dừng"
+                    >
+                        <StopSolidIcon width="14px" height="14px" />
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        className="mx_NivrisWorkspace_assistantSend"
+                        onClick={() => onSend(input)}
+                        disabled={!input.trim()}
+                        title="Gửi (Enter)"
+                    >
+                        <AiIcon width="14px" height="14px" />
+                    </button>
+                )}
             </div>
         </div>
     );
@@ -1695,6 +1979,9 @@ type SettingsTab = "ai" | "notif" | "data" | "system";
 
 const SettingsPanel: React.FC<{
     settings: NivrisSettings;
+    providersInfo: AiProviderInfo[] | null;
+    providersLoading: boolean;
+    providersError: string | null;
     onSave: (s: NivrisSettings) => void;
     onClose: () => void;
     onChangeIgnoredRooms: (ignoredRoomIds: string[]) => void;
@@ -1703,6 +1990,9 @@ const SettingsPanel: React.FC<{
     onChangeReportReminder: (kind: "morning" | "evening", enabled: boolean, time: string) => void;
 }> = ({
     settings,
+    providersInfo,
+    providersLoading,
+    providersError,
     onSave,
     onClose,
     onChangeIgnoredRooms,
@@ -1711,6 +2001,10 @@ const SettingsPanel: React.FC<{
     onChangeReportReminder,
 }) => {
     const [tab, setTab] = useState<SettingsTab>("ai");
+    const [provider, setProvider] = useState<AiProviderId>(settings.provider ?? "api");
+    const [cliModels, setCliModels] = useState<Partial<Record<Exclude<AiProviderId, "api">, string>>>(
+        settings.cliModels ?? {},
+    );
     const [baseUrl, setBaseUrl] = useState(settings.baseUrl);
     const [apiKey, setApiKey] = useState(settings.apiKey);
     const [model, setModel] = useState(settings.model);
@@ -1803,7 +2097,12 @@ const SettingsPanel: React.FC<{
     const templatesChanged = NIVRIS_TEMPLATE_META.some(
         (m) => (outputTemplates[m.key] ?? "") !== (settings.outputTemplates?.[m.key] ?? ""),
     );
+    const cliModelsChanged = (["claude", "codex", "antigravity"] as const).some(
+        (k) => (cliModels[k] ?? "") !== (settings.cliModels?.[k] ?? ""),
+    );
     const dirty =
+        provider !== (settings.provider ?? "api") ||
+        cliModelsChanged ||
         baseUrl !== settings.baseUrl ||
         apiKey !== settings.apiKey ||
         model !== settings.model ||
@@ -1813,12 +2112,12 @@ const SettingsPanel: React.FC<{
     useEffect(() => {
         if (!dirty) return;
         const id = window.setTimeout(
-            () => onSave({ ...settings, baseUrl, apiKey, model, outputStyle, outputTemplates }),
+            () => onSave({ ...settings, provider, cliModels, baseUrl, apiKey, model, outputStyle, outputTemplates }),
             600,
         );
         return () => window.clearTimeout(id);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dirty, baseUrl, apiKey, model, outputStyle, outputTemplates]);
+    }, [dirty, provider, cliModels, baseUrl, apiKey, model, outputStyle, outputTemplates]);
 
     // The autosave status only exists while something is actually happening: it appears on the
     // first edit, flips to "Đã lưu" once the write lands, then clears itself 3s later. An
@@ -1866,26 +2165,50 @@ const SettingsPanel: React.FC<{
                         <div className="mx_NivrisSettingsAutosave" aria-hidden={!autosaveStatus} data-visible={!!autosaveStatus}>
                             {autosaveStatus === "saving" ? "Đang lưu…" : "Đã lưu"}
                         </div>
-                        <div className="mx_NivrisWorkspace_sectionLabel">KẾT NỐI</div>
+                        <div className="mx_NivrisWorkspace_sectionLabel">NGUỒN AI</div>
+                        <AiProviderPicker
+                            value={provider}
+                            onChange={setProvider}
+                            providers={providersInfo}
+                            loading={providersLoading}
+                            error={providersError}
+                        />
+                        <div className="mx_NivrisWorkspace_settingsNote" style={{ borderTop: "none", paddingTop: 0, marginTop: 0 }}>
+                            Tin nhắn liên quan sẽ được gửi tới nhà cung cấp của lựa chọn này.
+                        </div>
 
-                        <div className="mx_NivrisWorkspace_settingsField">
-                            <label className="mx_NivrisWorkspace_settingsLabel">MODEL</label>
-                            <input className="mx_NivrisWorkspace_settingsInput" value={model} onChange={(e) => setModel(e.target.value)} />
-                        </div>
-                        <div className="mx_NivrisWorkspace_settingsField">
-                            <label className="mx_NivrisWorkspace_settingsLabel">BASE URL</label>
-                            <input className="mx_NivrisWorkspace_settingsInput" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-                        </div>
-                        <div className="mx_NivrisWorkspace_settingsField">
-                            <label className="mx_NivrisWorkspace_settingsLabel">API KEY</label>
-                            <input
-                                className="mx_NivrisWorkspace_settingsInput"
-                                type="password"
-                                value={apiKey}
-                                onChange={(e) => setApiKey(e.target.value)}
-                                placeholder="sk-ant-…"
-                            />
-                        </div>
+                        {provider === "api" ? (
+                            <>
+                                <div className="mx_NivrisWorkspace_settingsField">
+                                    <label className="mx_NivrisWorkspace_settingsLabel">MODEL</label>
+                                    <input className="mx_NivrisWorkspace_settingsInput" value={model} onChange={(e) => setModel(e.target.value)} />
+                                </div>
+                                <div className="mx_NivrisWorkspace_settingsField">
+                                    <label className="mx_NivrisWorkspace_settingsLabel">BASE URL</label>
+                                    <input className="mx_NivrisWorkspace_settingsInput" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+                                </div>
+                                <div className="mx_NivrisWorkspace_settingsField">
+                                    <label className="mx_NivrisWorkspace_settingsLabel">API KEY</label>
+                                    <input
+                                        className="mx_NivrisWorkspace_settingsInput"
+                                        type="password"
+                                        value={apiKey}
+                                        onChange={(e) => setApiKey(e.target.value)}
+                                        placeholder="sk-ant-…"
+                                    />
+                                </div>
+                            </>
+                        ) : (
+                            <div className="mx_NivrisWorkspace_settingsField">
+                                <label className="mx_NivrisWorkspace_settingsLabel">MODEL (TUỲ CHỌN)</label>
+                                <input
+                                    className="mx_NivrisWorkspace_settingsInput"
+                                    value={cliModels[provider] ?? ""}
+                                    onChange={(e) => setCliModels((prev) => ({ ...prev, [provider]: e.target.value }))}
+                                    placeholder="Để trống để dùng mặc định của CLI"
+                                />
+                            </div>
+                        )}
 
 
                         <div className="mx_NivrisWorkspace_sectionLabel">ĐỊNH DẠNG ĐẦU RA</div>

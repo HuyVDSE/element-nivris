@@ -21,7 +21,7 @@ import { finish, log as logRaw } from "./lib/finish";
 import { findElementResourcesDirWindows } from "./lib/find-element-windows.mjs";
 import { setProgress, startProgress } from "./lib/progress-win";
 import { quitElementIfRunning } from "./lib/quit-element";
-import { helperInstallDir, killByPidFile, registerHelperService } from "./lib/updater-service.mjs";
+import { helperInstallDir, killByPidFile, registerHelperService, writeHelperConfig } from "./lib/updater-service.mjs";
 
 // Embeds lib/index.js into the compiled binary; at runtime (compiled or not) this resolves to a
 // real file path on disk (Bun extracts embedded files to a temp dir when running as a compiled
@@ -102,7 +102,7 @@ function installHelperFilesStandalone(): { dir: string; execPath: string; token:
     if (process.platform !== "win32") fs.chmodSync(execPath, 0o755);
 
     const token = crypto.randomBytes(16).toString("hex");
-    fs.writeFileSync(path.join(dir, "helper-config.json"), JSON.stringify({ port: HELPER_PORT, token, repo: NIVRIS_REPO }, null, 4));
+    writeHelperConfig(dir, { port: HELPER_PORT, token, repo: NIVRIS_REPO });
     return { dir, execPath, token, port: HELPER_PORT };
 }
 

@@ -1569,3 +1569,521 @@ body[class*="cpd-theme-dark"] {
     &:disabled { opacity: 0.4; cursor: default; }
     &:hover:not(:disabled) { background-color: var(--cpd-color-bg-accent-hovered); }
 }
+
+
+/* ---- AI provider picker & chat toolbar ---- */
+
+.mx_NivrisProviderPicker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mx_NivrisProviderGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px;
+}
+
+.mx_NivrisProviderCard {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 9px 11px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+    color: var(--jv-ink);
+    cursor: pointer;
+    text-align: left;
+}
+.mx_NivrisProviderCard:hover:not(:disabled) {
+    border-color: var(--jv-teal);
+    background-color: var(--jv-hover);
+}
+.mx_NivrisProviderCard_active {
+    border-color: var(--jv-teal);
+    background-color: var(--jv-selected);
+}
+.mx_NivrisProviderCard_uninstalled {
+    opacity: 0.45;
+    cursor: default;
+}
+.mx_NivrisProviderCard_label {
+    font: 600 12px var(--jv-sans);
+    color: var(--jv-ink);
+}
+.mx_NivrisProviderCard_meta {
+    font: 400 10px var(--jv-mono);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisProviderError {
+    font: 400 11px/1.45 var(--jv-sans);
+    color: var(--jv-danger);
+}
+
+.mx_NivrisWorkspace_assistantBar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 22px 8px;
+}
+
+.mx_NivrisProviderSelect {
+    height: 28px;
+    max-width: 190px;
+    padding: 0 8px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+    color: var(--jv-body);
+    font: 500 11px var(--jv-mono);
+    outline: none;
+    cursor: pointer;
+}
+.mx_NivrisProviderSelect:focus { border-color: var(--jv-teal); }
+.mx_NivrisProviderSelect:disabled { opacity: 0.5; cursor: default; }
+
+.mx_NivrisWorkspace_assistantToggle {
+    appearance: none;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+    color: var(--jv-muted);
+    font: 500 11px var(--jv-mono);
+    cursor: pointer;
+}
+.mx_NivrisWorkspace_assistantToggle:hover:not(:disabled) {
+    border-color: var(--jv-teal);
+    color: var(--jv-teal);
+}
+.mx_NivrisWorkspace_assistantToggle_active {
+    border-color: var(--jv-teal);
+    background-color: var(--jv-selected);
+    color: var(--jv-teal);
+}
+.mx_NivrisWorkspace_assistantToggle:disabled { opacity: 0.5; cursor: default; }
+
+.mx_NivrisWorkspace_assistantStop {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: 1px solid rgb(var(--jv-danger-rgb) / 40%);
+    border-radius: 9px;
+    background-color: var(--jv-surface);
+    color: var(--jv-danger);
+    cursor: pointer;
+}
+.mx_NivrisWorkspace_assistantStop:hover {
+    background-color: var(--cpd-color-bg-critical-subtle);
+}
+
+/* ---- Card proposals under assistant replies ---- */
+
+.mx_NivrisCardProposals {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.mx_NivrisCardProposals_label {
+    font: 500 9.5px var(--jv-mono);
+    letter-spacing: 0.1em;
+    color: var(--jv-label);
+}
+
+.mx_NivrisCardProposal {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px 12px;
+    border: 1px solid var(--jv-border-strong);
+    border-left: 2px solid var(--jv-teal);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+}
+.mx_NivrisCardProposal_approved,
+.mx_NivrisCardProposal_dismissed {
+    opacity: 0.72;
+}
+
+.mx_NivrisCardProposal_head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+.mx_NivrisCardProposal_kind {
+    padding: 1px 6px;
+    border-radius: 3px;
+    background-color: var(--jv-selected);
+    color: var(--jv-teal);
+    font: 600 9px var(--jv-mono);
+    letter-spacing: 0.05em;
+}
+.mx_NivrisCardProposal_title {
+    font: 600 12.5px var(--jv-sans);
+    color: var(--jv-ink);
+    word-break: break-word;
+}
+
+.mx_NivrisCardProposal_meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.mx_NivrisCardProposal_tag {
+    padding: 1px 7px;
+    border: 1px solid var(--jv-border);
+    border-radius: 999px;
+    font: 400 10px var(--jv-mono);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisCardProposal_summary {
+    font: 400 12px/1.5 var(--jv-sans);
+    color: var(--jv-body);
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mx_NivrisCardProposal_sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.mx_NivrisCardProposal_sourceLink {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 2px 7px;
+    border: 1px solid rgb(var(--jv-teal-rgb) / 30%);
+    border-radius: 999px;
+    background-color: var(--jv-selected);
+    color: var(--jv-teal);
+    font: 500 10.5px var(--jv-sans);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mx_NivrisCardProposal_error {
+    font: 400 11px/1.45 var(--jv-sans);
+    color: var(--jv-danger);
+}
+
+.mx_NivrisCardProposal_actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 2px;
+}
+.mx_NivrisCardProposal_approveBtn {
+    height: 26px;
+    padding: 0 11px;
+    border: none;
+    border-radius: 4px;
+    background-color: var(--jv-teal-solid);
+    color: var(--cpd-color-text-on-solid-primary);
+    font: 500 10.5px var(--jv-mono);
+    cursor: pointer;
+}
+.mx_NivrisCardProposal_approveBtn:hover:not(:disabled) {
+    background-color: var(--cpd-color-bg-accent-hovered);
+}
+.mx_NivrisCardProposal_approveBtn:disabled { opacity: 0.5; cursor: default; }
+
+.mx_NivrisCardProposal_btn {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 4px;
+    background: none;
+    color: var(--jv-muted);
+    font: 500 10.5px var(--jv-mono);
+    cursor: pointer;
+}
+.mx_NivrisCardProposal_btn:hover:not(:disabled) {
+    background-color: var(--jv-hover);
+    color: var(--jv-ink);
+}
+.mx_NivrisCardProposal_btn:disabled { opacity: 0.5; cursor: default; }
+
+.mx_NivrisCardProposal_done {
+    font: 600 10.5px var(--jv-mono);
+    color: var(--jv-teal);
+}
+.mx_NivrisCardProposal_dismissedLabel {
+    font: 500 10.5px var(--jv-mono);
+    color: var(--jv-muted);
+}
+
+/* ---- Card dialog ---- */
+
+.mx_NivrisModalOverlay_top {
+    z-index: 30;
+}
+
+.mx_NivrisCardDialog {
+    display: flex;
+    flex-direction: column;
+    width: min(540px, 100%);
+    max-height: min(640px, 100%);
+    border: 1px solid var(--jv-border);
+    border-radius: 12px;
+    background-color: var(--jv-surface);
+    box-shadow: 0 24px 60px rgb(0 0 0 / 26%);
+    overflow: hidden;
+}
+
+.mx_NivrisCardDialog_body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+}
+
+.mx_NivrisCardDialog_row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+}
+
+.mx_NivrisCardDialog_loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 400 12px var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisCardDialog_error {
+    padding: 8px 10px;
+    border: 1px solid rgb(var(--jv-danger-rgb) / 35%);
+    border-radius: 5px;
+    font: 400 11.5px/1.45 var(--jv-sans);
+    color: var(--jv-danger);
+}
+
+.mx_NivrisCardDialog_sources {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.mx_NivrisCardDialog_sourceRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.mx_NivrisCardDialog_sourceText {
+    font: 400 11px var(--jv-mono);
+    color: var(--jv-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mx_NivrisCardDialog_sourceRemove {
+    appearance: none;
+    border: none;
+    background: none;
+    color: var(--jv-muted);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+.mx_NivrisCardDialog_sourceRemove:hover {
+    background-color: var(--jv-hover);
+    color: var(--jv-danger);
+}
+
+.mx_NivrisCardDialog_actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+/* ---- Cards panel modal ---- */
+
+.mx_NivrisCardsPanel {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.mx_NivrisCardsPanel_head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.mx_NivrisCardsPanel_filters {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1;
+    min-width: 200px;
+}
+.mx_NivrisCardsPanel_search {
+    flex: 1;
+    min-width: 150px;
+}
+.mx_NivrisCardsPanel_owner {
+    min-width: 150px;
+}
+
+.mx_NivrisCardsPanel_actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.mx_NivrisCardsPanel_btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+}
+
+.mx_NivrisCardsPanel_state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 20px 0;
+    font: 400 12.5px var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisCardsPanel_guide {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px 16px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 6px;
+}
+.mx_NivrisCardsPanel_guideTitle {
+    font: 600 13px var(--jv-sans);
+    color: var(--jv-ink);
+}
+.mx_NivrisCardsPanel_code {
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--jv-border);
+    border-radius: 5px;
+    font: 400 11px/1.5 var(--jv-mono);
+    color: var(--jv-body);
+    overflow-x: auto;
+}
+
+.mx_NivrisCardsPanel_errorBox {
+    padding: 12px 14px;
+    border: 1px solid rgb(var(--jv-danger-rgb) / 35%);
+    border-radius: 6px;
+    font: 400 12px/1.5 var(--jv-sans);
+    color: var(--jv-danger);
+}
+
+.mx_NivrisCardsPanel_groups {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+.mx_NivrisCardsPanel_group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.mx_NivrisCardsPanel_groupHead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.mx_NivrisCardsPanel_groupHead .mx_NivrisWorkspace_sectionLabel {
+    margin-bottom: 0;
+}
+.mx_NivrisCardsPanel_count {
+    font: 500 10px var(--jv-mono);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisCardsPanel_list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.mx_NivrisCardsPanel_row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--jv-border);
+    border-radius: 6px;
+    background-color: var(--jv-surface);
+}
+.mx_NivrisCardsPanel_row:hover {
+    border-color: var(--jv-border-strong);
+}
+.mx_NivrisCardsPanel_rowMain {
+    flex: 1;
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.mx_NivrisCardsPanel_rowTitle {
+    font: 500 12.5px var(--jv-sans);
+    color: var(--jv-ink);
+    word-break: break-word;
+}
+.mx_NivrisCardsPanel_rowMeta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font: 400 10px var(--jv-mono);
+    color: var(--jv-muted);
+}
+.mx_NivrisCardsPanel_statusSelect {
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 5px;
+    background-color: var(--jv-surface);
+    color: var(--jv-body);
+    font: 500 11px var(--jv-mono);
+    outline: none;
+    cursor: pointer;
+}
+.mx_NivrisCardsPanel_statusSelect:focus { border-color: var(--jv-teal); }
+.mx_NivrisCardsPanel_statusSelect:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 640px) {
+    .mx_NivrisModalOverlay { padding: 12px; }
+    .mx_NivrisWorkspace_assistantBar { margin: 0 12px 8px; }
+    .mx_NivrisWorkspace_assistantComposer { margin: 0 12px 12px; }
+}

@@ -1,0 +1,62 @@
+{
+    "claude-ok": [
+        {
+            "type": "delta",
+            "text": "Xin "
+        },
+        {
+            "type": "delta",
+            "text": "chào"
+        },
+        {
+            "type": "done",
+            "text": "Xin chào"
+        }
+    ],
+    "claude-error": [
+        {
+            "type": "error",
+            "message": "Claude Code can't use your Claude subscription, usually because a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly), or use an Anthropic API key instead"
+        }
+    ],
+    "codex-ok": [
+        {
+            "type": "delta",
+            "text": "Mình sẽ kiểm tra.\n\n"
+        },
+        {
+            "type": "delta",
+            "text": "Kết quả cuối.\n\n"
+        },
+        {
+            "type": "done",
+            "text": "Kết quả cuối."
+        }
+    ],
+    "codex-error": [
+        {
+            "type": "error",
+            "message": "The 'some-model' model is not supported when using Codex with a ChatGPT account."
+        }
+    ],
+    "antigravity-ok": [
+        {
+            "type": "delta",
+            "text": "Không đọc "
+        },
+        {
+            "type": "delta",
+            "text": "được tệp."
+        },
+        {
+            "type": "done",
+            "text": "Không đọc được tệp."
+        }
+    ],
+    "antigravity-error": [
+        {
+            "type": "error",
+            "message": "quota exceeded"
+        }
+    ]
+}

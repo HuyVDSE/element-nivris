@@ -5,7 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
+export type AiProviderId = "api" | "claude" | "codex" | "antigravity";
+
+export const AI_PROVIDER_LABEL: Record<AiProviderId, string> = {
+    api: "API key",
+    claude: "Claude",
+    codex: "Codex",
+    antigravity: "Antigravity",
+};
+
 export interface NivrisSettings {
+    /** Missing means "api" so existing API-key users are unaffected. */
+    provider?: AiProviderId;
+    /** Optional per-CLI model override; blank means the CLI's own default. */
+    cliModels?: Partial<Record<Exclude<AiProviderId, "api">, string>>;
     baseUrl: string;
     apiKey: string;
     model: string;
@@ -61,5 +74,7 @@ export const DEFAULT_NIVRIS_SETTINGS: NivrisSettings = {
 };
 
 export function isNivrisConfigured(settings: NivrisSettings): boolean {
+    const provider = settings.provider ?? "api";
+    if (provider !== "api") return true;
     return Boolean(settings.baseUrl.trim() && settings.apiKey.trim() && settings.model.trim());
 }

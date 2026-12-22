@@ -133,8 +133,10 @@ export function userConfigPath({ fail }) {
 
 export function buildModule({ moduleDir, log, fail, env }) {
     log("Building module (vite build)...");
-    const isWin = process.platform === "win32";
-    const res = spawnSync(isWin ? "npx.cmd" : "npx", ["vite", "build"], {
+    // Through a shell: since Node's CVE-2024-27980 fix, spawning npx.cmd directly on Windows fails
+    // with EINVAL. The command is a constant, so there is nothing to escape.
+    const res = spawnSync("npx vite build", {
+        shell: true,
         cwd: moduleDir,
         stdio: "inherit",
         env: { ...process.env, ...env },

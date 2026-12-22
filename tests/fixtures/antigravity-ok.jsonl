@@ -1,0 +1,6 @@
+{"event":"init","conversation_id":"c1","init":{"tools":["read_file"]}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":0,"state":"DONE","step_type":"user_input"}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"Không đọc "}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":1,"state":"ACTIVE","step_type":"agent_response","text_delta":"được tệp."}}
+{"event":"step_update","step_update":{"conversation_id":"c1","step_index":2,"state":"ERROR","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","error":{"type":"TOOL_ERROR","message":"permission check failed"}}}}
+{"event":"result","result":{"conversation_id":"c1","status":"SUCCESS","response":"Không đọc được tệp.\n","num_turns":1,"denied_actions":[{"action":"read_file"}]}}

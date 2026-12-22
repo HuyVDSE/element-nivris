@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"t1"}
+{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Code Mode is unavailable because code-mode host is disabled."}}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mình sẽ kiểm tra."}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"Kết quả cuối."}}
+{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}

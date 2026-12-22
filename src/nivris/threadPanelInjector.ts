@@ -120,7 +120,9 @@ const NivrisThreadHeaderButton: React.FC<{ api: Api; titleEl: Element }> = ({ ap
         void (async () => {
             let bullets: string[];
             if (!isNivrisConfigured(settings)) {
-                bullets = ["Chưa cấu hình AI — mở N.I.V.R.I.S. (icon ở thanh space) → biểu tượng cài đặt để nhập model, base URL và API key."];
+                bullets = [
+                    "Chưa cấu hình AI — mở N.I.V.R.I.S. (icon ở thanh space) → biểu tượng cài đặt để chọn AI CLI trên máy hoặc nhập model, base URL và API key.",
+                ];
             } else {
                 const threadMessages = await readThreadMessages(threadRoot.roomId, threadRoot.id);
                 bullets = await summarizeThread(settings, threadMessages);

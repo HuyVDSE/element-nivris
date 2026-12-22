@@ -132,6 +132,35 @@ it — that permission is per-process, and the helper is a different process). I
 prints instructions for this, do it once; everything works normally either way, it's only the
 in-app auto-update button that needs it.
 
+## Dùng AI CLI trên máy
+
+Ngoài cách nhập API key trực tiếp, N.I.V.R.I.S. có thể gọi Claude, Codex hoặc Antigravity CLI đã
+cài sẵn trên máy thông qua helper cục bộ. Trong **Cài đặt → AI** (hoặc ngay thanh chọn phía trên ô
+chat), chọn nguồn AI muốn dùng; lưu ý tin nhắn được gửi tới nhà cung cấp của CLI bạn chọn.
+
+Để chỉ định đường dẫn CLI, thư mục dự án được phép đọc, hoặc thư mục thẻ Obsidian, thêm khóa `ai`
+và `vault` vào `helper-config.json` trong thư mục helper (các lần cài lại sau sẽ tự giữ nguyên
+hai mục này). Helper chỉ đọc file này lúc khởi động, nên sửa xong cần đăng xuất rồi đăng nhập lại máy
+hoặc chạy lại trình cài:
+
+```json
+{
+    "ai": {
+        "paths": {
+            "codex": "/duong/dan/toi/codex"
+        },
+        "folders": [
+            { "name": "du-an-mau", "path": "/duong/dan/toi/du-an-mau" }
+        ]
+    },
+    "vault": {
+        "cardsDir": "/duong/dan/toi/vault/cards",
+        "owners": ["An", "Bình"],
+        "defaultOwner": "An"
+    }
+}
+```
+
 ## Develop
 
 ```bash

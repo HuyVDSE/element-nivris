@@ -12,6 +12,9 @@
     "scripts": {
         "build": "vite build",
         "lint:types": "tsc --noEmit",
+        "test": "node --test \"tests/**/*.test.mjs\" \"tests/**/*.test.ts\"",
+        "test:scripts": "node --test \"tests/scripts/**/*.test.mjs\"",
+        "test:src": "node --test \"tests/src/**/*.test.ts\"",
         "install:live": "node scripts/install-nivris.mjs",
         "uninstall:live": "node scripts/uninstall-nivris.mjs",
         "build:standalone-mac": "bash scripts/build-standalone-mac.sh",
