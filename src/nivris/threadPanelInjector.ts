@@ -8,18 +8,11 @@ Please see LICENSE files in the repository root for full details.
 import React, { useState } from "react";
 
 import type { Api } from "@element-hq/element-web-module-api";
-import type { Direction as DirectionT } from "matrix-js-sdk/src/matrix";
 import NivrisThreadSummaryDialog from "../components/NivrisThreadSummaryDialog";
 import { DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type NivrisSettings } from "./types";
-import { type StoredNivrisMessage } from "./NivrisMessageDb";
 import { summarizeThread } from "./computeTrackerInsights";
-import { getMatrixClient } from "../matrixClient";
-import { toRecord } from "./NivrisIngest";
-
-// Same "inline the literal instead of importing the value from the barrel" reasoning as
-// NivrisIngest.ts — importing Direction as a value drags in a big slice of matrix-js-sdk's bundle.
-const Direction = { Backward: "b" as DirectionT.Backward };
-const THREAD_SUMMARY_MAX_PAGES = 10;
+import { threadWarning } from "./threadContext";
+import { readThread } from "./threadReader";
 
 const HEADER_TITLE_SELECTOR = ".mx_ThreadView .mx_BaseCard_header_title";
 const MARKER_CLASS = "mx_Nivris_threadHeaderBtnHost";
@@ -69,38 +62,6 @@ function findThreadRootEventId(domNode: Element): { id: string; roomId: string }
     return undefined;
 }
 
-/**
- * Reads a thread's messages straight from the Matrix SDK's in-memory thread timeline — that's the
- * single source of truth for "what's in this thread" (it's literally what the open Thread panel
- * itself is rendering right now), so there's no reason to route through NivrisIngest's separate
- * IndexedDB cache, which exists for a different feature (the report-reminder scan) and only ever
- * covers the *current* day by design — it would silently under-summarize (or, before this, report
- * "empty") any thread without activity today.
- *
- * Paginates backward first so a long thread that hasn't been fully scrolled into view still gets
- * summarized in full, not just whatever happens to be loaded from viewing it.
- */
-async function readThreadMessages(roomId: string, threadRootId: string): Promise<StoredNivrisMessage[]> {
-    const client = getMatrixClient();
-    const room = client.getRoom(roomId);
-    const thread = room?.getThread(threadRootId);
-    if (!room || !thread) return [];
-
-    for (let page = 0; page < THREAD_SUMMARY_MAX_PAGES; page++) {
-        if (!thread.liveTimeline.getPaginationToken(Direction.Backward)) break;
-        try {
-            if (!(await client.paginateEventTimeline(thread.liveTimeline, { backwards: true, limit: 200 }))) break;
-        } catch {
-            break; // best-effort — summarize whatever's already loaded rather than fail the whole thing
-        }
-    }
-
-    const events = thread.liveTimeline.getEvents();
-    await Promise.all(events.filter((e) => e.isEncrypted()).map((e) => client.decryptEventIfNeeded(e, { emit: false })));
-
-    return events.map((e) => toRecord(e, room, client)).filter((r): r is StoredNivrisMessage => r !== null);
-}
-
 const NivrisThreadHeaderButton: React.FC<{ api: Api; titleEl: Element }> = ({ api, titleEl }) => {
     const [state, setState] = useState<"idle" | "loading" | "error">("idle");
 
@@ -124,8 +85,22 @@ const NivrisThreadHeaderButton: React.FC<{ api: Api; titleEl: Element }> = ({ ap
                     "Chưa cấu hình AI — mở N.I.V.R.I.S. (icon ở thanh space) → biểu tượng cài đặt để chọn AI CLI trên máy hoặc nhập model, base URL và API key.",
                 ];
             } else {
-                const threadMessages = await readThreadMessages(threadRoot.roomId, threadRoot.id);
-                bullets = await summarizeThread(settings, threadMessages);
+                let read;
+                try {
+                    read = await readThread(threadRoot.roomId, threadRoot.id);
+                } catch (err) {
+                    const message = err instanceof Error ? err.message : String(err);
+                    setState("idle");
+                    api.openDialog({ title: "Tóm tắt thread — N.I.V.R.I.S." }, NivrisThreadSummaryDialog, {
+                        bullets: [`Lỗi khi đọc thread: ${message}`],
+                    });
+                    return;
+                }
+                bullets = await summarizeThread(settings, read.messages);
+                const warning = threadWarning(read);
+                if (warning) {
+                    bullets = [...bullets, `Lưu ý: ${warning}`];
+                }
             }
             setState("idle");
             api.openDialog({ title: "Tóm tắt thread — N.I.V.R.I.S." }, NivrisThreadSummaryDialog, { bullets });

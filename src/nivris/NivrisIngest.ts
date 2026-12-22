@@ -128,12 +128,18 @@ function mentionsMe(content: Record<string, unknown>, body: string, client: Matr
     return new RegExp(`@${escapeRegExp(myDisplayName)}\\b`, "i").test(body);
 }
 
-export function toRecord(event: MatrixEvent, room: Room, client: MatrixClient): StoredNivrisMessage | null {
+export function toRecord(
+    event: MatrixEvent,
+    room: Room,
+    client: MatrixClient,
+    opts?: { body?: string; maxBody?: number },
+): StoredNivrisMessage | null {
     if (event.getType() !== EventType.RoomMessage || event.isRedacted()) return null;
 
     const content = event.getContent();
-    const body: string = typeof content.body === "string" ? content.body : "";
+    const body: string = opts?.body !== undefined ? opts.body : typeof content.body === "string" ? content.body : "";
     if (!body.trim()) return null;
+    const maxBody = opts?.maxBody ?? MAX_BODY_LENGTH;
 
     const sender = event.getSender() ?? "?";
     // Not event.threadRootId — that getter falls back through several SDK-internal heuristics
@@ -162,7 +168,7 @@ export function toRecord(event: MatrixEvent, room: Room, client: MatrixClient): 
         sender,
         senderName: room.getMember(sender)?.name ?? sender,
         ts: event.getTs(),
-        body: body.length > MAX_BODY_LENGTH ? `${body.slice(0, MAX_BODY_LENGTH)}…` : body,
+        body: body.length > maxBody ? `${body.slice(0, maxBody)}…` : body,
         threadRootId,
         mentionsMe: mentionsMe(content, body, client),
     };
