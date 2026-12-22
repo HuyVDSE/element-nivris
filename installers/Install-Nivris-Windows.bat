@@ -34,7 +34,7 @@ echo Dang dung Node.js portable tai: %NODEDIR%
 echo.
 
 :run
-call npx -y -p github:StinglessScript/element-nivris nivris-install
+call npx -y -p github:HuyVDSE/element-nivris nivris-install
 set STATUS=%ERRORLEVEL%
 
 echo.

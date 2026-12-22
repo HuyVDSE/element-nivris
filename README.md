@@ -12,14 +12,14 @@ retention) as they arrive, and are only sent anywhere when you press
 
 Fully standalone — no element-web monorepo checkout needed to build or install it.
 
-**Trang giới thiệu & tải về: https://stinglessscript.github.io/element-nivris/**
+**Trang giới thiệu & tải về: https://huyvdse.github.io/element-nivris/**
 
 ## Install (không rành dòng lệnh)
 
-Cách dễ nhất là vào **[trang tải về](https://stinglessscript.github.io/element-nivris/)** và bấm
+Cách dễ nhất là vào **[trang tải về](https://huyvdse.github.io/element-nivris/)** và bấm
 nút tải cho hệ điều hành của bạn.
 
-Hoặc vào thẳng trang **[Releases](https://github.com/StinglessScript/element-nivris/releases/latest)** và
+Hoặc vào thẳng trang **[Releases](https://github.com/HuyVDSE/element-nivris/releases/latest)** và
 tải file phù hợp — **luôn tải từ trang Releases**, không tải file lẻ qua nút "Raw" trên GitHub
 (cách đó làm mất quyền thực thi của file, double-click sẽ không chạy được).
 
@@ -85,14 +85,14 @@ trang Releases).
 One command, no manual `git clone`:
 
 ```bash
-npx -y -p github:StinglessScript/element-nivris nivris-install
+npx -y -p github:HuyVDSE/element-nivris nivris-install
 ```
 
 - macOS: patches `/Applications/Element.app`. No `sudo` needed (just a one-time "App Management" permission grant the first time — the command's own error message tells you exactly where to enable it if it's missing).
 - Windows: patches `%LOCALAPPDATA%\Element\app-x.y.z` (Squirrel install) — tested end-to-end, including the background auto-update helper recovering after Element's own Squirrel auto-updater wipes the patch.
 - Linux: patches a `.deb`/apt install at `/opt/Element` — needs `sudo`, since `/opt` is root-owned:
   ```bash
-  sudo npx -y -p github:StinglessScript/element-nivris nivris-install
+  sudo npx -y -p github:HuyVDSE/element-nivris nivris-install
   ```
   **AppImage and Snap are not supported** — an AppImage remounts a fresh read-only image every
   run, so there's nowhere to persist a patch, and Snap's sandbox blocks writes outside its own
@@ -115,7 +115,7 @@ falls back to that when the asar is missing), drops the built module in as
 To remove it:
 
 ```bash
-npx -y -p github:StinglessScript/element-nivris nivris-uninstall
+npx -y -p github:HuyVDSE/element-nivris nivris-uninstall
 ```
 
 Install registers a small background update helper (`scripts/nivris-update-helper.mjs`, started at
