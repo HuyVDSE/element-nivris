@@ -34,13 +34,15 @@ export interface CardDialogProps {
     options?: CardOptions | null;
     onClose: () => void;
     onSaved: (result: { file: string; version: string }) => void;
+    /** Called right before jumping to a source message, so a dialog hosting this one can close. */
+    onNavigate?: () => void;
 }
 
 function isSafeMatrixLink(url: string): boolean {
     return url.startsWith("https://matrix.to/#/");
 }
 
-const CardDialog: React.FC<CardDialogProps> = ({ initial, options: providedOptions, onClose, onSaved }) => {
+const CardDialog: React.FC<CardDialogProps> = ({ initial, options: providedOptions, onClose, onSaved, onNavigate }) => {
     const [options, setOptions] = useState<CardOptions | null>(providedOptions ?? null);
     const [loadingOptions, setLoadingOptions] = useState(!providedOptions);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -223,7 +225,10 @@ const CardDialog: React.FC<CardDialogProps> = ({ initial, options: providedOptio
                                             <button
                                                 type="button"
                                                 className="mx_NivrisCardProposal_sourceLink"
-                                                onClick={() => void getModuleApi().navigation.toMatrixToLink(src.url)}
+                                                onClick={() => {
+                                                    onNavigate?.();
+                                                    void getModuleApi().navigation.toMatrixToLink(src.url);
+                                                }}
                                             >
                                                 <PopOutIcon width="11px" height="11px" />
                                                 <span>{src.label || src.url}</span>

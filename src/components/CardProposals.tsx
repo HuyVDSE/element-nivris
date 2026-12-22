@@ -184,6 +184,7 @@ const CardProposals: React.FC<CardProposalsProps> = ({ proposals, states, onStat
                         sources: editingProposal.sources,
                     }}
                     onClose={() => setEditingIdx(null)}
+                    onNavigate={onNavigate}
                     onSaved={() => {
                         onStateChange(editingIdx, "approved");
                         setEditingIdx(null);

@@ -5,9 +5,10 @@ SPDX-License-Identifier: AGPL-3.0-only OR GPL-3.0-only OR LicenseRef-Element-Com
 Please see LICENSE files in the repository root for full details.
 */
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
-import type { Api } from "@element-hq/element-web-module-api";
+import type { Api, DialogHandle } from "@element-hq/element-web-module-api";
+import NivrisThreadChatDialog from "../components/NivrisThreadChatDialog";
 import NivrisThreadSummaryDialog from "../components/NivrisThreadSummaryDialog";
 import { DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type NivrisSettings } from "./types";
 import { summarizeThread } from "./computeTrackerInsights";
@@ -64,6 +65,17 @@ function findThreadRootEventId(domNode: Element): { id: string; roomId: string }
 
 const NivrisThreadHeaderButton: React.FC<{ api: Api; titleEl: Element }> = ({ api, titleEl }) => {
     const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+    const [chatState, setChatState] = useState<"idle" | "error">("idle");
+    const chatDialogRef = useRef<DialogHandle<void> | null>(null);
+    const chatErrorTimerRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (chatErrorTimerRef.current !== null) {
+                window.clearTimeout(chatErrorTimerRef.current);
+            }
+        };
+    }, []);
 
     const onClick = (e: React.MouseEvent<HTMLButtonElement>): void => {
         e.stopPropagation();
@@ -107,18 +119,66 @@ const NivrisThreadHeaderButton: React.FC<{ api: Api; titleEl: Element }> = ({ ap
         })();
     };
 
+    const onAskClick = (e: React.MouseEvent<HTMLButtonElement>): void => {
+        e.stopPropagation();
+        if (chatDialogRef.current) return;
+
+        const threadRoot = findThreadRootEventId(titleEl);
+        if (!threadRoot) {
+            setChatState("error");
+            if (chatErrorTimerRef.current !== null) {
+                window.clearTimeout(chatErrorTimerRef.current);
+            }
+            chatErrorTimerRef.current = window.setTimeout(() => {
+                chatErrorTimerRef.current = null;
+                setChatState("idle");
+            }, 2000);
+            return;
+        }
+
+        const handle = api.openDialog({ title: "Hỏi AI về thread" }, NivrisThreadChatDialog, {
+            roomId: threadRoot.roomId,
+            rootId: threadRoot.id,
+        });
+        chatDialogRef.current = handle;
+        void handle.finished.finally(() => {
+            if (chatDialogRef.current === handle) {
+                chatDialogRef.current = null;
+            }
+        });
+    };
+
     return React.createElement(
-        "button",
-        {
-            className: "mx_Nivris_threadHeaderBtn",
-            title:
-                state === "error"
-                    ? "Không xác định được thread đang mở — thử lại"
-                    : "Tóm tắt thread bằng AI — N.I.V.R.I.S.",
-            "data-state": state,
-            onClick,
-        },
-        state === "loading" ? React.createElement("span", { className: "mx_NivrisWorkspace_spinner" }) : state === "error" ? "!" : "Tóm tắt",
+        React.Fragment,
+        null,
+        React.createElement(
+            "button",
+            {
+                type: "button",
+                className: "mx_Nivris_threadHeaderBtn",
+                title:
+                    state === "error"
+                        ? "Không xác định được thread đang mở — thử lại"
+                        : "Tóm tắt thread bằng AI — N.I.V.R.I.S.",
+                "data-state": state,
+                onClick,
+            },
+            state === "loading" ? React.createElement("span", { className: "mx_NivrisWorkspace_spinner" }) : state === "error" ? "!" : "Tóm tắt",
+        ),
+        React.createElement(
+            "button",
+            {
+                type: "button",
+                className: "mx_Nivris_threadHeaderBtn mx_Nivris_threadHeaderBtn_primary",
+                title:
+                    chatState === "error"
+                        ? "Không xác định được thread đang mở — thử lại"
+                        : "Hỏi AI về thread này — N.I.V.R.I.S.",
+                "data-state": chatState,
+                onClick: onAskClick,
+            },
+            chatState === "error" ? "!" : "Hỏi AI",
+        ),
     );
 };
 

@@ -471,7 +471,7 @@ body[class*="cpd-theme-dark"],
 
 /* order:-1 puts it before Element's own "..." options button, which lives in the same flex
    row inside .mx_BaseCard_header_title. */
-.mx_Nivris_threadHeaderBtnHost { display: inline-flex; margin-right: 6px; order: -1; }
+.mx_Nivris_threadHeaderBtnHost { display: inline-flex; gap: 6px; margin-right: 6px; order: -1; }
 
 .mx_Nivris_threadHeaderBtn {
     display: inline-flex;
@@ -490,6 +490,17 @@ body[class*="cpd-theme-dark"],
 }
 .mx_Nivris_threadHeaderBtn:hover { background-color: var(--jv-selected); }
 .mx_Nivris_threadHeaderBtn[data-state="error"] { color: var(--jv-danger); border-color: var(--jv-danger); }
+.mx_Nivris_threadHeaderBtn_primary {
+    background-color: var(--jv-teal-solid);
+    border-color: var(--jv-teal-solid);
+    color: var(--cpd-color-text-on-solid-primary);
+}
+.mx_Nivris_threadHeaderBtn_primary:hover { background-color: var(--jv-teal-solid); opacity: 0.9; }
+.mx_Nivris_threadHeaderBtn_primary[data-state="error"] {
+    background: none;
+    color: var(--jv-danger);
+    border-color: var(--jv-danger);
+}
 
 .mx_NivrisWorkspace_aiEmpty { font: 400 calc(12px * var(--jv-font-scale)) var(--jv-sans); color: var(--jv-muted); }
 .mx_NivrisWorkspace_aiHint { margin-top: 8px; font: 400 calc(11px * var(--jv-font-scale)) var(--jv-sans); color: var(--jv-danger); }
@@ -2136,4 +2147,211 @@ body[class*="cpd-theme-dark"],
     .mx_NivrisModalOverlay { padding: 12px; }
     .mx_NivrisWorkspace_assistantBar { margin: 0 12px 8px; }
     .mx_NivrisWorkspace_assistantComposer { margin: 0 12px 12px; }
+}
+
+/* ---- Thread AI chat dialog (rendered outside .mx_NivrisWorkspace) ---- */
+
+.mx_NivrisThreadChat {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: min(620px, 70vh);
+    min-height: 0;
+    background-color: var(--jv-bg);
+    color: var(--jv-ink);
+    font-family: var(--jv-sans);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.mx_NivrisThreadChat * { box-sizing: border-box; }
+
+.mx_NivrisThreadChat_head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 22px 10px;
+    border-bottom: 1px solid var(--jv-border);
+}
+
+.mx_NivrisThreadChat_headInfo {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.mx_NivrisThreadChat_title {
+    font: 600 calc(13.5px * var(--jv-font-scale)) var(--jv-sans);
+    color: var(--jv-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mx_NivrisThreadChat_coverage {
+    font: 400 calc(10.5px * var(--jv-font-scale)) var(--jv-mono);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisThreadChat_warn {
+    flex-shrink: 0;
+    padding: 6px 22px;
+    border-bottom: 1px solid var(--jv-border);
+    font: 400 calc(11px * var(--jv-font-scale))/1.45 var(--jv-sans);
+    color: var(--jv-amber-text);
+}
+
+.mx_NivrisThreadChat_notice {
+    flex-shrink: 0;
+    padding: 6px 22px;
+    border-bottom: 1px solid var(--jv-border);
+    font: 400 calc(11px * var(--jv-font-scale))/1.45 var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisThreadChat_status {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 11px;
+    border: 1px solid var(--jv-border);
+    border-radius: 6px;
+    font: 400 calc(11.5px * var(--jv-font-scale))/1.45 var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisThreadChat_status_error {
+    color: var(--jv-danger);
+    border-color: var(--jv-danger);
+}
+
+.mx_NivrisThreadChat_empty {
+    margin: auto;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 0;
+}
+
+.mx_NivrisThreadChat_emptyTitle {
+    font: 500 calc(14px * var(--jv-font-scale)) var(--jv-sans);
+    color: var(--jv-ink);
+    text-align: center;
+}
+
+.mx_NivrisThreadChat_grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+
+.mx_NivrisThreadChat_cmdCard {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    padding: 10px 12px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 8px;
+    background-color: var(--jv-surface);
+    color: var(--jv-body);
+    text-align: left;
+    cursor: pointer;
+}
+.mx_NivrisThreadChat_cmdCard:hover:not(:disabled) {
+    border-color: var(--jv-teal);
+    background-color: var(--jv-hover);
+}
+.mx_NivrisThreadChat_cmdCard:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.mx_NivrisThreadChat_cmdLabel {
+    font: 600 calc(12px * var(--jv-font-scale)) var(--jv-sans);
+    color: var(--jv-ink);
+}
+
+.mx_NivrisThreadChat_cmdHint {
+    font: 400 calc(11px * var(--jv-font-scale))/1.35 var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisThreadChat_quick {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 22px 8px;
+}
+
+.mx_NivrisThreadChat_pill {
+    appearance: none;
+    height: 24px;
+    padding: 0 10px;
+    border: 1px solid var(--jv-border-strong);
+    border-radius: 999px;
+    background-color: var(--jv-surface);
+    color: var(--jv-body);
+    font: 500 calc(10.5px * var(--jv-font-scale)) var(--jv-sans);
+    cursor: pointer;
+}
+.mx_NivrisThreadChat_pill:hover:not(:disabled) {
+    border-color: var(--jv-teal);
+    color: var(--jv-teal);
+}
+.mx_NivrisThreadChat_pill:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.mx_NivrisThreadChat_foot {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0 22px 10px;
+}
+
+.mx_NivrisThreadChat .mx_NivrisWorkspace_assistantBar {
+    margin: 0;
+}
+
+.mx_NivrisThreadChat_privacy {
+    margin-left: auto;
+    font: 400 calc(10.5px * var(--jv-font-scale)) var(--jv-sans);
+    color: var(--jv-muted);
+}
+
+.mx_NivrisThreadChat_err {
+    flex-shrink: 0;
+    padding: 0 22px 10px;
+}
+
+@media (max-width: 640px) {
+    .mx_NivrisThreadChat_head,
+    .mx_NivrisThreadChat_warn,
+    .mx_NivrisThreadChat_notice,
+    .mx_NivrisThreadChat_quick,
+    .mx_NivrisThreadChat_foot,
+    .mx_NivrisThreadChat_err {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+}
+
+@media (max-width: 480px) {
+    .mx_NivrisThreadChat_grid {
+        grid-template-columns: 1fr;
+    }
 }
