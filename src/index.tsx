@@ -13,6 +13,7 @@ import NivrisWorkspace from "./components/NivrisWorkspace";
 import NivrisUpdateBanner from "./components/NivrisUpdateBanner";
 import { startThreadPanelIconInjector } from "./nivris/threadPanelInjector";
 import { setModuleApi } from "./nivris/moduleApi";
+import { loadAppearance, themeClassName } from "./nivris/appearance";
 import style from "./style.css" with { type: "css" };
 
 const LOCATION_PATH = "nivris";
@@ -48,6 +49,7 @@ class NivrisModule implements Module {
                 // nghiệm". Cover it with a solid overlay for the (~150ms) duration of the detour so
                 // only the final "arrived at Nivris" moment is visible, not the intermediate hop.
                 const overlay = document.createElement("div");
+                overlay.className = themeClassName(loadAppearance().theme);
                 overlay.style.cssText = "position:fixed;inset:0;z-index:99999;background:var(--jv-bg,#0b1416);";
                 document.body.appendChild(overlay);
                 window.location.hash = "#/";

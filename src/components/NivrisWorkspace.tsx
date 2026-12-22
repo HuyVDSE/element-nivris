@@ -26,6 +26,15 @@ import StopSolidIcon from "@vector-im/compound-design-tokens/assets/web/icons/st
 
 import { useLocalStorageState } from "../useLocalStorageState";
 import { AI_PROVIDER_LABEL, DEFAULT_NIVRIS_SETTINGS, isNivrisConfigured, type AiProviderId, type NivrisSettings } from "../nivris/types";
+import {
+    APPEARANCE_KEY,
+    DEFAULT_APPEARANCE,
+    FONT_SCALE_OPTIONS,
+    normalizeAppearance,
+    THEME_OPTIONS,
+    themeClassName,
+    type NivrisAppearance,
+} from "../nivris/appearance";
 import { JOB_TITLE_OPTIONS, type JobTitleValue } from "../nivris/constants";
 import NivrisTrackerStore, {
     NIVRIS_TRACKER_STORE_CHANGE_EVENT,
@@ -155,6 +164,10 @@ function metricsSignature(map: Record<string, TrackerMetrics | undefined>): stri
 
 const NivrisWorkspace: React.FC = () => {
     const [settings, setSettings] = useLocalStorageState<NivrisSettings>("assistant_settings", DEFAULT_NIVRIS_SETTINGS);
+    // Its own key, not a field of NivrisSettings: the AI tab autosaves a debounced copy of the whole
+    // settings object, which could write an older theme back over a fresh pick.
+    const [storedAppearance, setAppearance] = useLocalStorageState<NivrisAppearance>(APPEARANCE_KEY, DEFAULT_APPEARANCE);
+    const appearance = normalizeAppearance(storedAppearance);
 
     const [trackers, setTrackers] = useState(NivrisTrackerStore.instance.getTrackers());
     const [activeId, setActiveId] = useState(NivrisTrackerStore.instance.getActiveId());
@@ -516,7 +529,10 @@ const NivrisWorkspace: React.FC = () => {
         .filter((g) => g.items.length > 0);
 
     return (
-        <div className="mx_NivrisWorkspace">
+        <div
+            className={`mx_NivrisWorkspace ${themeClassName(appearance.theme)}`}
+            style={{ "--jv-font-scale": appearance.fontScale } as React.CSSProperties}
+        >
             <header className="mx_NivrisWorkspace_header">
                 <span className="mx_NivrisWorkspace_headerTitle">N.I.V.R.I.S.</span>
                 <span className="mx_NivrisWorkspace_headerDivider" />
@@ -968,6 +984,8 @@ const NivrisWorkspace: React.FC = () => {
 
             {settingsOpen && (
                 <SettingsPanel
+                    appearance={appearance}
+                    onChangeAppearance={setAppearance}
                     settings={settings}
                     providersInfo={providersInfo}
                     providersLoading={providersLoading}
@@ -1975,9 +1993,41 @@ const NivrisModal: React.FC<{
     );
 };
 
-type SettingsTab = "ai" | "notif" | "data" | "system";
+/** One-of-N row of cards; same look as the AI provider picker. */
+function OptionCards<T extends string | number>({
+    label,
+    options,
+    value,
+    onChange,
+}: {
+    label: string;
+    options: { value: T; label: string; meta: string }[];
+    value: T;
+    onChange: (value: T) => void;
+}): JSX.Element {
+    return (
+        <div className="mx_NivrisProviderGrid" role="group" aria-label={label}>
+            {options.map((o) => (
+                <button
+                    key={o.value}
+                    type="button"
+                    aria-pressed={o.value === value}
+                    className={`mx_NivrisProviderCard ${o.value === value ? "mx_NivrisProviderCard_active" : ""}`}
+                    onClick={() => onChange(o.value)}
+                >
+                    <span className="mx_NivrisProviderCard_label">{o.label}</span>
+                    <span className="mx_NivrisProviderCard_meta">{o.meta}</span>
+                </button>
+            ))}
+        </div>
+    );
+}
+
+type SettingsTab = "ai" | "appearance" | "notif" | "data" | "system";
 
 const SettingsPanel: React.FC<{
+    appearance: NivrisAppearance;
+    onChangeAppearance: (appearance: NivrisAppearance) => void;
     settings: NivrisSettings;
     providersInfo: AiProviderInfo[] | null;
     providersLoading: boolean;
@@ -1989,6 +2039,8 @@ const SettingsPanel: React.FC<{
     onChangeAutoMarkSeen: (enabled: boolean) => void;
     onChangeReportReminder: (kind: "morning" | "evening", enabled: boolean, time: string) => void;
 }> = ({
+    appearance,
+    onChangeAppearance,
     settings,
     providersInfo,
     providersLoading,
@@ -2138,6 +2190,7 @@ const SettingsPanel: React.FC<{
 
     const tabs: { id: SettingsTab; label: string }[] = [
         { id: "ai", label: "AI" },
+        { id: "appearance", label: "GIAO DIỆN" },
         { id: "notif", label: "THÔNG BÁO" },
         { id: "data", label: "DỮ LIỆU" },
         { id: "system", label: "HỆ THỐNG" },
@@ -2214,7 +2267,7 @@ const SettingsPanel: React.FC<{
                         <div className="mx_NivrisWorkspace_sectionLabel">ĐỊNH DẠNG ĐẦU RA</div>
                         <div className="mx_NivrisWorkspace_settingsNote">
                             Quy định đầu ra của các bản tóm tắt / tổng hợp để lần nào chạy cũng ra cùng một khuôn. Để trống ô
-                            nào thì ô đó dùng mặc định. Nhớ bấm LƯU ở trên sau khi sửa.
+                            nào thì ô đó dùng mặc định.
                         </div>
 
                         <div className="mx_NivrisWorkspace_settingsField">
@@ -2266,6 +2319,28 @@ const SettingsPanel: React.FC<{
                                 )}
                             </div>
                         ))}
+                            </div>
+                        )}
+
+                        {tab === "appearance" && (
+                            <div className="mx_NivrisWorkspace_settings mx_NivrisWorkspace_settings_wide">
+                                <div className="mx_NivrisWorkspace_sectionLabel">THEME</div>
+                                <OptionCards
+                                    label="Theme"
+                                    options={THEME_OPTIONS}
+                                    value={appearance.theme}
+                                    onChange={(theme) => onChangeAppearance({ ...appearance, theme })}
+                                />
+                                <div className="mx_NivrisWorkspace_sectionLabel">CỠ CHỮ</div>
+                                <OptionCards
+                                    label="Cỡ chữ"
+                                    options={FONT_SCALE_OPTIONS}
+                                    value={appearance.fontScale}
+                                    onChange={(fontScale) => onChangeAppearance({ ...appearance, fontScale })}
+                                />
+                                <div className="mx_NivrisWorkspace_settingsNote">
+                                    Chỉ áp dụng trong N.I.V.R.I.S., không đổi cài đặt của Element.
+                                </div>
                             </div>
                         )}
 
