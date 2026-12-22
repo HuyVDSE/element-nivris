@@ -214,7 +214,7 @@ function permissionErrorMessage(resourcesDir, errorContext) {
         );
     }
     if (process.platform === "linux") {
-        return `Không có quyền ghi vào ${resourcesDir}. Chạy lại với sudo (ví dụ: sudo npx -p github:StinglessScript/element-nivris nivris-install).`;
+        return `Không có quyền ghi vào ${resourcesDir}. Chạy lại với sudo (ví dụ: sudo npx -p github:HuyVDSE/element-nivris nivris-install).`;
     }
     return `Không có quyền ghi vào ${resourcesDir}. Thử chạy lại với quyền Administrator.`;
 }

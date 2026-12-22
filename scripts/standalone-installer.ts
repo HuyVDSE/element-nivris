@@ -45,7 +45,7 @@ const RUN_HELPER_FLAG = "--run-helper";
 // scripts/lib/apply-update.mjs), so it can't have any one user's real update token baked in either.
 declare const NIVRIS_BUILD_SHA: string;
 const TOKEN_PLACEHOLDER = "__NIVRIS_TOKEN_PLACEHOLDER__";
-const NIVRIS_REPO = "StinglessScript/element-nivris";
+const NIVRIS_REPO = "HuyVDSE/element-nivris";
 const HELPER_PORT = 47291;
 
 const TITLE = "Cài đặt N.I.V.R.I.S.";

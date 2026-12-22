@@ -9,7 +9,7 @@ Please see LICENSE files in the repository root for full details.
 // an update is available and to trigger one. The module itself has no filesystem/process access
 // (see scripts/install-nivris.mjs's comments), so this is the only way it can ever apply an update.
 
-const REPO = "StinglessScript/element-nivris";
+const REPO = "HuyVDSE/element-nivris";
 const HELPER_BASE = `http://127.0.0.1:${__NIVRIS_UPDATE_PORT__}`;
 const CHECK_THROTTLE_MS = 6 * 60 * 60 * 1000;
 const CACHE_KEY = "mx_nivris_update_check_cache";

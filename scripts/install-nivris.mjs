@@ -32,7 +32,7 @@ import { applyNivrisUpdate } from "./lib/apply-update.mjs";
 import { installHelperFiles, registerHelperService } from "./lib/updater-service.mjs";
 
 const moduleDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const NIVRIS_REPO = "StinglessScript/element-nivris";
+const NIVRIS_REPO = "HuyVDSE/element-nivris";
 
 function log(msg) {
     console.log(`[nivris-install] ${msg}`);
