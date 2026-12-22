@@ -15,7 +15,7 @@ if ! command -v npx >/dev/null 2>&1; then
     exit 1
 fi
 
-npx -y -p github:StinglessScript/element-nivris nivris-uninstall
+npx -y -p github:HuyVDSE/element-nivris nivris-uninstall
 status=$?
 
 echo

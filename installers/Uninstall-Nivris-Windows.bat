@@ -32,7 +32,7 @@ echo Dang dung Node.js portable tai: %NODEDIR%
 echo.
 
 :run
-call npx -y -p github:StinglessScript/element-nivris nivris-uninstall
+call npx -y -p github:HuyVDSE/element-nivris nivris-uninstall
 set STATUS=%ERRORLEVEL%
 
 echo.
