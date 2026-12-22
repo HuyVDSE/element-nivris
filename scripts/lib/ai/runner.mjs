@@ -10,25 +10,31 @@ import { StringDecoder } from "node:string_decoder";
 
 const MAX_STDERR_BYTES = 4096;
 
-function defaultKillTree(pid) {
+export function defaultKillTree(pid, { platform = process.platform, spawn: spawnKiller } = {}) {
     if (!pid) return;
-    if (process.platform === "win32") {
+    const killDirect = () => {
         try {
-            const killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], {
-                stdio: "ignore",
-                windowsHide: true,
-            });
-            killer.on("error", () => {});
+            process.kill(pid, "SIGKILL");
         } catch {
             // tiến trình có thể đã thoát
         }
+    };
+    if (platform === "win32") {
+        try {
+            const killer = spawnKiller
+                ? spawnKiller()
+                : spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+            // taskkill hỏng trên máy lỗi WMI ("The requested object does not exist"), khi đó tự tắt tiến trình.
+            killer.on("error", killDirect);
+            killer.on("close", (code) => {
+                if (code !== 0) killDirect();
+            });
+        } catch {
+            killDirect();
+        }
         return;
     }
-    try {
-        process.kill(pid, "SIGKILL");
-    } catch {
-        // tiến trình có thể đã thoát
-    }
+    killDirect();
 }
 
 export function createRunner({

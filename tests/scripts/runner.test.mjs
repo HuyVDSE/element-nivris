@@ -7,12 +7,13 @@ Please see LICENSE files in the repository root for full details.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createRunner } from "../../scripts/lib/ai/runner.mjs";
+import { createRunner, defaultKillTree } from "../../scripts/lib/ai/runner.mjs";
 import { findSecretFiles } from "../../scripts/lib/ai/folders.mjs";
 import { getProvider } from "../../scripts/lib/ai/registry.mjs";
 
@@ -203,6 +204,31 @@ describe("runner", () => {
         assert.equal(events[0].type, "error");
         assert.ok(events[0].message.length > 0);
     });
+});
+
+describe("defaultKillTree", () => {
+    const failures = {
+        "exits with an error": () => spawn(process.execPath, ["-e", "process.exit(1)"], { stdio: "ignore" }),
+        "cannot be started": () => spawn(path.join(os.tmpdir(), "no-such-taskkill-xyz.exe"), [], { stdio: "ignore" }),
+    };
+
+    for (const [name, spawnKiller] of Object.entries(failures)) {
+        it(`still stops the process when taskkill ${name}`, async () => {
+            const child = spawn(process.execPath, [FAKE_CLI, "hang"], { stdio: "ignore" });
+            const exited = new Promise((r) => child.once("exit", () => r("exited")));
+            let timer;
+            const stillAlive = new Promise((r) => {
+                timer = setTimeout(() => r("alive"), 3000);
+            });
+            try {
+                defaultKillTree(child.pid, { platform: "win32", spawn: spawnKiller });
+                assert.equal(await Promise.race([exited, stillAlive]), "exited");
+            } finally {
+                clearTimeout(timer);
+                child.kill("SIGKILL");
+            }
+        });
+    }
 });
 
 describe("findSecretFiles", () => {
