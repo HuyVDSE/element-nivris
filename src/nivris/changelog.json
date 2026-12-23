@@ -1,5 +1,17 @@
 [
     {
+        "version": "1.3.0",
+        "date": "2026-12-23",
+        "changes": [
+            "Dùng được Claude, Codex hoặc Antigravity CLI trên máy làm nguồn AI, không cần API key. Chữ trả lời hiện dần (tuỳ CLI), có nút Dừng và chế độ Brainstorm.",
+            "Thêm nút Hỏi AI trong khung Thread: chat riêng cho từng thread với 6 lệnh nhanh, có trích dẫn tin gốc.",
+            "Nút Tóm tắt đọc đủ thread, kể cả bảng.",
+            "Tạo và đổi trạng thái thẻ việc trong Obsidian; đề xuất của AI chỉ ghi khi bạn bấm Duyệt.",
+            "Thêm mục Giao diện để đổi theme và cỡ chữ.",
+            "Cần chạy lại trình cài đặt một lần để các tính năng AI CLI và thẻ việc hoạt động."
+        ]
+    },
+    {
         "version": "1.2.27",
         "date": "2026-10-14",
         "changes": [
