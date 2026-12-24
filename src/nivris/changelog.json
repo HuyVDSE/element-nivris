@@ -1,5 +1,18 @@
 [
     {
+        "version": "1.4.0",
+        "date": "2026-12-24",
+        "changes": [
+            "Hỏi AI trong thread với Claude giờ đọc được ảnh, PDF, Word, Excel và file chữ trong thread, cùng các thư mục tài liệu bạn khai trong ai.folders. PDF trên 10 trang cần cài thêm Poppler.",
+            "Claude nhớ hội thoại của từng thread, câu sau chỉ gửi thêm phần mới.",
+            "Câu trả lời của Claude hiện tiêu đề, danh sách và bảng; trong lúc chờ thấy Claude đang làm gì, xong thì có danh sách file đã mở.",
+            "Thêm nút Mở trong Claude Code: mở phiên mới với link thread và câu hỏi điền sẵn.",
+            "Hội thoại mới xoá luôn ảnh, file đã tải và nhật ký phiên Claude trên máy. Dữ liệu này không mã hoá, tự xoá sau 30 ngày không dùng.",
+            "Sửa lỗi cài lại mà helper cũ vẫn chạy, khiến AI CLI, thẻ việc và nút Cập nhật không hoạt động cho tới khi khởi động lại máy.",
+            "Cần chạy lại trình cài đặt một lần để có các tính năng mới, vì nút Cập nhật trong app chỉ thay module, không thay helper."
+        ]
+    },
+    {
         "version": "1.3.0",
         "date": "2026-12-23",
         "changes": [
