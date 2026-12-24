@@ -24,7 +24,7 @@ import {
     type AiProviderInfo,
 } from "../nivris/helperClient";
 import { matrixLink } from "../nivris/cardProposals";
-import { askThreadAgent } from "../nivris/threadAgent";
+import { agentUndecided, askThreadAgent, mayHaveAgentData } from "../nivris/threadAgent";
 import { dropAgentState } from "../nivris/threadAgentStore";
 import { downloadThreadFile } from "../nivris/threadDownload";
 import { prepareThreadFiles, selectFiles, sha256Hex } from "../nivris/threadMedia";
@@ -243,7 +243,8 @@ const NivrisThreadChatDialog: React.FC<NivrisThreadChatDialogProps & DialogProps
     const warning = currentRead ? threadWarning(currentRead, currentRead.attachments - readableFiles) : null;
     const threadEmpty = !reading && !readError && currentRead !== null && currentRead.messages.length === 0;
     const threadBlocked = reading || readError !== null || threadEmpty || currentRead === null;
-    const canSend = configured && !threadBlocked && !sessionState.sending;
+    const undecided = agentUndecided(effectiveChatProvider, providersInfo, providersError);
+    const canSend = configured && !threadBlocked && !undecided && !sessionState.sending;
     const hasChat = sessionState.chat.length > 0 || sessionState.sending;
 
     const buildSendOptions = (overrideBrainstorm?: boolean) => {
@@ -286,10 +287,11 @@ const NivrisThreadChatDialog: React.FC<NivrisThreadChatDialogProps & DialogProps
     };
 
     const handleClear = (): void => {
+        const onDisk = mayHaveAgentData(providersInfo, sessionState.chat);
         session.clear();
         dropAgentState(window.localStorage, rootId);
         setActionError(null);
-        if (!isAgent) return;
+        if (!onDisk) return;
         void sha256Hex(rootId)
             .then(clearThreadAgent)
             .catch((err) => {

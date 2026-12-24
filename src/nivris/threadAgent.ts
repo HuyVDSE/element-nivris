@@ -6,10 +6,11 @@ Please see LICENSE files in the repository root for full details.
 */
 
 import type { StoredNivrisMessage } from "./NivrisMessageDb.ts";
-import type { CardsListResponse, ThreadAgentEvent } from "./helperClient.ts";
+import type { AiProviderInfo, CardsListResponse, ThreadAgentEvent } from "./helperClient.ts";
 import type { AssistantChatMessage } from "./NivrisAssistant.ts";
 import type { StorageLike } from "./threadChatStore.ts";
 import type { AskThreadResult } from "./threadAsk.ts";
+import type { AiProviderId } from "./types.ts";
 import type { PreparedFiles } from "./threadMedia.ts";
 import { ThreadReadError } from "./threadAsk.ts";
 import { hideProposalBlock } from "./cardProposals.ts";
@@ -23,6 +24,26 @@ import {
     finishAnswer,
     stripCitations,
 } from "./assistantShared.ts";
+
+/**
+ * Whether it is still unknown if Claude can use the thread agent. Asking before the helper has
+ * answered would quietly run the plain, tool-less ask, without the images or the documents.
+ */
+export function agentUndecided(
+    provider: AiProviderId,
+    providers: AiProviderInfo[] | null,
+    providersError: string | null,
+): boolean {
+    return provider === "claude" && providers === null && providersError === null;
+}
+
+/**
+ * Whether a cleared chat may have left sessions or files on this computer. Independent of the
+ * provider picked now: Claude may have answered before the user switched to another one.
+ */
+export function mayHaveAgentData(providers: AiProviderInfo[] | null, chat: AssistantChatMessage[]): boolean {
+    return !!providers?.some((p) => p.capabilities.threadAgent) || chat.some((m) => !!m.agentSession);
+}
 
 export interface AgentTurnRequest {
     sessionId?: string;

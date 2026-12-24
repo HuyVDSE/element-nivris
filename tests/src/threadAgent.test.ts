@@ -8,10 +8,16 @@ Please see LICENSE files in the repository root for full details.
 import { beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import type { ThreadAgentEvent } from "../../src/nivris/helperClient.ts";
+import type { AiProviderInfo, ThreadAgentEvent } from "../../src/nivris/helperClient.ts";
 import type { AssistantChatMessage } from "../../src/nivris/NivrisAssistant.ts";
 import type { StoredNivrisMessage } from "../../src/nivris/NivrisMessageDb.ts";
-import { askThreadAgent, type AgentTurnRequest, type AskThreadAgentDeps } from "../../src/nivris/threadAgent.ts";
+import {
+    agentUndecided,
+    askThreadAgent,
+    mayHaveAgentData,
+    type AgentTurnRequest,
+    type AskThreadAgentDeps,
+} from "../../src/nivris/threadAgent.ts";
 import { loadAgentState } from "../../src/nivris/threadAgentStore.ts";
 import {
     buildThreadRead,
@@ -82,7 +88,7 @@ class Rig {
                 },
                 storage: this.storage,
                 now: () => 1000,
-                myName: "Huy",
+                myName: "Bình",
             },
             { folders: ["du-an"], signal },
         );
@@ -235,5 +241,32 @@ describe("attachment details", () => {
             items: [{ record: msg("$1", "x", 1), attachment: true, file: IMAGE, decryptionFailed: false }],
         });
         assert.deepEqual(read.files, [IMAGE]);
+    });
+});
+
+describe("dialog decisions", () => {
+    const provider = (id: AiProviderInfo["id"], threadAgent?: boolean): AiProviderInfo => ({
+        id,
+        label: id,
+        installed: true,
+        version: null,
+        capabilities: { streaming: true, folderRead: false, ephemeral: true, threadAgent },
+    });
+
+    it("holds a Claude question until the helper has said what Claude can do", () => {
+        assert.equal(agentUndecided("claude", null, null), true);
+        assert.equal(agentUndecided("claude", [provider("claude", true)], null), false);
+        // Helper không trả lời thì vẫn cho gửi, để người dùng thấy lỗi thật.
+        assert.equal(agentUndecided("claude", null, "lỗi"), false);
+        assert.equal(agentUndecided("codex", null, null), false);
+        assert.equal(agentUndecided("api", null, null), false);
+    });
+
+    it("clears data on disk whichever provider is picked now", () => {
+        const reply: AssistantChatMessage = { role: "assistant", content: "x", ts: 1 };
+        assert.equal(mayHaveAgentData([provider("codex"), provider("claude", true)], [reply]), true);
+        assert.equal(mayHaveAgentData(null, [{ ...reply, agentSession: "s" }]), true);
+        assert.equal(mayHaveAgentData(null, [reply]), false);
+        assert.equal(mayHaveAgentData([provider("claude")], [reply]), false);
     });
 });

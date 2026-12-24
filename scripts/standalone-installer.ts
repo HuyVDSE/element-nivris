@@ -21,7 +21,13 @@ import { finish, log as logRaw } from "./lib/finish";
 import { findElementResourcesDirWindows } from "./lib/find-element-windows.mjs";
 import { setProgress, startProgress } from "./lib/progress-win";
 import { quitElementIfRunning } from "./lib/quit-element";
-import { helperInstallDir, killByPidFile, registerHelperService, writeHelperConfig } from "./lib/updater-service.mjs";
+import {
+    helperInstallDir,
+    killByPidFile,
+    registerHelperService,
+    stopRunningHelper,
+    writeHelperConfig,
+} from "./lib/updater-service.mjs";
 
 // Embeds lib/index.js into the compiled binary; at runtime (compiled or not) this resolves to a
 // real file path on disk (Bun extracts embedded files to a temp dir when running as a compiled
@@ -205,6 +211,9 @@ async function main(): Promise<void> {
     // — the module has no filesystem access at runtime, so this is the only way it can ever learn
     // the shared secret the update helper expects.
     setProgress(35, "Đang cài helper cập nhật nền...");
+    // Not left to the locked-file retry below: a helper installed through npx runs from node.exe, so
+    // it locks nothing here and would survive holding the old token.
+    await stopRunningHelper({ log });
     const { dir: helperDir, execPath: helperExecPath, token } = installHelperFilesStandalone();
 
     setProgress(40, "Đang chuẩn bị webapp...");

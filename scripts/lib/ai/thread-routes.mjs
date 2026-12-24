@@ -16,6 +16,7 @@ import { createThreadStore, isSessionId, isThreadKey } from "./thread-store.mjs"
 
 const TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
+const SWEEP_CHECK_MS = 60 * 60 * 1000;
 
 function bad(message, code = "bad-request", status = 400) {
     return Object.assign(new Error(message), { status, code });
@@ -32,6 +33,10 @@ export function createThreadRoutes({ workDir, folders, exeFor, runner, claudeDir
         lastSweep = Date.now();
         store.sweep();
     }
+
+    // Người đã thôi dùng Hỏi AI cũng phải được dọn, nên không đợi tới câu hỏi tiếp theo.
+    sweepDaily();
+    setInterval(sweepDaily, SWEEP_CHECK_MS).unref();
 
     async function ask(req, res) {
         const body = await readJsonBody(req);
@@ -53,7 +58,6 @@ export function createThreadRoutes({ workDir, folders, exeFor, runner, claudeDir
             throw bad("Hệ thống đang bận xử lý nhiều yêu cầu, vui lòng thử lại sau.", "busy", 429);
         }
 
-        sweepDaily();
         // Chỉ nối lại phiên do helper tạo cho đúng thread này.
         if (resume && !store.hasSession(body.key, body.sessionId)) {
             throw bad("Phiên trước không còn.", "session-lost", 410);

@@ -86,7 +86,8 @@ export function createThreadStore({ workDir, claudeDir = defaultClaudeDir(), now
 
     function removeByName(n) {
         removeTranscripts(n, readSessions(n));
-        fs.rmSync(dirOf(n), { recursive: true, force: true });
+        // Windows giữ thư mục tới khi Claude vừa bị dừng thoát hẳn, nên thử lại một lúc.
+        fs.rmSync(dirOf(n), { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
         fs.rmSync(settingsOf(n), { force: true });
         fs.rmSync(metaOf(n), { force: true });
     }

@@ -7,6 +7,7 @@ Please see LICENSE files in the repository root for full details.
 
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -232,6 +233,31 @@ describe("thread store sweep", () => {
         store.sweep();
         assert.ok(!fs.existsSync(old));
         assert.ok(fs.existsSync(recent));
+    });
+
+    it("runs when the helper starts, without waiting for a question", () => {
+        const workDir = path.join(tmp, "work");
+        const claudeDir = path.join(tmp, "claude");
+        const before = Date.now() - 31 * 86400_000;
+        const old = createThreadStore({ workDir, claudeDir, now: () => before }).dir(KEY);
+        const recent = createThreadStore({ workDir, claudeDir }).dir(KEY2);
+        createAiRoutes({ workDir, claudeDir });
+        assert.ok(!fs.existsSync(old));
+        assert.ok(fs.existsSync(recent));
+    });
+});
+
+describe("thread store clear", () => {
+    it("waits for a Claude that was just stopped to let go of the folder", async () => {
+        const store = createThreadStore({ workDir: tmp, claudeDir: path.join(tmp, "claude") });
+        const dir = store.dir(KEY);
+        // Windows không cho xóa thư mục đang là thư mục làm việc của một tiến trình còn sống.
+        const child = spawn(process.execPath, ["-e", "console.log(1); setTimeout(() => {}, 500)"], { cwd: dir });
+        const exited = new Promise((r) => child.once("exit", r));
+        await new Promise((r) => child.stdout.once("data", r));
+        store.clear(KEY);
+        assert.ok(!fs.existsSync(dir));
+        await exited;
     });
 });
 

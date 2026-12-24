@@ -108,6 +108,50 @@ export function killByPidFile(dir) {
     fs.rmSync(pidFile, { force: true });
 }
 
+/** Whether a Nivris helper of any version, holding any token, answers on `port`. */
+async function helperAnswers(port) {
+    try {
+        const res = await fetch(`http://127.0.0.1:${port}/status`, { signal: AbortSignal.timeout(2000) });
+        const body = await res.text();
+        return res.status === 401 && body.includes('"unauthorized"');
+    } catch (e) {
+        // Refused means nothing is there. A timeout means something holds the port but is busy, which
+        // a helper is while it waits for Element to quit.
+        return e?.name === "TimeoutError";
+    }
+}
+
+/**
+ * Stops the helper left running by a previous install. Without this the old process keeps the port
+ * and the old token, the new one exits on EADDRINUSE, and every request from the freshly installed
+ * module is refused until the next reboot.
+ *
+ * The pid file outlives its process, so it is only trusted once a helper has answered on the port:
+ * that helper is the one that wrote it. Uses process.kill rather than taskkill, which fails
+ * outright on some Windows machines.
+ *
+ * @returns {Promise<boolean>} false when a helper is still running afterwards.
+ */
+export async function stopRunningHelper({
+    dir = helperInstallDir(),
+    port = HELPER_PORT,
+    timeoutMs = 5000,
+    log,
+} = {}) {
+    if (!(await helperAnswers(port))) return true;
+    log?.("Đang dừng helper cũ...");
+    killByPidFile(dir);
+    const deadline = Date.now() + timeoutMs;
+    while (await helperAnswers(port)) {
+        if (Date.now() > deadline) {
+            log?.("Không dừng được helper cũ. Cài xong hãy khởi động lại máy để helper mới chạy.");
+            return false;
+        }
+        await new Promise((r) => setTimeout(r, 100));
+    }
+    return true;
+}
+
 /**
  * Registers the helper to start at login and starts it immediately.
  *
@@ -291,7 +335,9 @@ WantedBy=default.target
 `;
         fs.writeFileSync(unitPath, unit);
         spawnSync("systemctl", ["--user", "daemon-reload"], { stdio: "ignore" });
-        spawnSync("systemctl", ["--user", "enable", "--now", SYSTEMD_UNIT], { stdio: "ignore" });
+        spawnSync("systemctl", ["--user", "enable", SYSTEMD_UNIT], { stdio: "ignore" });
+        // Not `enable --now`: that leaves an already running unit on the old code and the old token.
+        spawnSync("systemctl", ["--user", "restart", SYSTEMD_UNIT], { stdio: "ignore" });
         log?.("Đã đăng ký systemd --user unit cho helper cập nhật.");
         return { ok: true, autostart: true };
     }

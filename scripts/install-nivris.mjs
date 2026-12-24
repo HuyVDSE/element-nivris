@@ -29,7 +29,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { applyNivrisUpdate } from "./lib/apply-update.mjs";
-import { installHelperFiles, registerHelperService } from "./lib/updater-service.mjs";
+import { installHelperFiles, registerHelperService, stopRunningHelper } from "./lib/updater-service.mjs";
 
 const moduleDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const NIVRIS_REPO = "HuyVDSE/element-nivris";
@@ -96,6 +96,7 @@ async function main() {
 
     fs.writeFileSync(path.join(webappDir, "modules", "nivris.version.json"), JSON.stringify({ sha }));
 
+    await stopRunningHelper({ dir: helperDir, port, log });
     registerHelperService({
         execPath: process.execPath,
         args: [path.join(helperDir, "nivris-update-helper.mjs")],

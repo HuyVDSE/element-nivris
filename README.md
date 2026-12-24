@@ -161,6 +161,27 @@ hoặc chạy lại trình cài:
 }
 ```
 
+### Hỏi AI trong thread với Claude
+
+Khi chọn Claude, ô **Hỏi AI** trong thread đọc được ảnh, PDF, Word, Excel và file chữ của thread, và
+nhớ hội thoại qua từng câu hỏi. Codex, Antigravity và API key chỉ nhận phần chữ của thread.
+
+- **Thư mục tài liệu:** Claude chỉ được đọc các thư mục khai trong `ai.folders`, và chỉ những thư mục
+  đang bật ở hàng **Tài liệu** dưới ô chat (mặc định bật hết). Claude chỉ đọc, không sửa file, không
+  chạy lệnh. File `.env*` bị chặn; các file bí mật khác thì không, nên đừng khai thư mục có chứa chúng.
+- **PDF trên 10 trang:** Claude cần lệnh `pdftoppm` của [Poppler](https://poppler.freedesktop.org) có
+  trong PATH; thiếu nó thì Claude báo không đọc được. PDF ngắn hơn không cần cài gì.
+- **Gửi đi đâu:** tin nhắn trong thread, cùng ảnh và tài liệu mà Claude mở, được gửi tới Anthropic, và
+  chỉ khi bạn hỏi.
+- **Lưu trên máy, không mã hóa:** ảnh và file đã tải nằm trong `ai-workdir` ở thư mục helper, nhật ký
+  phiên nằm trong `~/.claude/projects`, kể cả khi phòng chat có mã hóa đầu cuối. Helper tự xóa dữ liệu
+  của thread không dùng trong 30 ngày; nút **Hội thoại mới** xóa ngay dữ liệu của thread đang mở.
+- **Mở trong Claude Code:** mở một phiên mới trong Claude Desktop với link thread và câu hỏi điền sẵn,
+  ở thư mục khai đầu tiên. Bạn xem lại rồi tự gửi.
+
+Nút **Cập nhật** trong app chỉ thay module, không thay helper. Nếu Nivris báo helper là bản cũ, hãy chạy
+lại trình cài một lần.
+
 ## Develop
 
 ```bash
