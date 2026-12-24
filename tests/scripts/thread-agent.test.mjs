@@ -210,7 +210,10 @@ describe("thread routes", () => {
             const theirs = path.join(project, `${SID}.jsonl`);
             fs.writeFileSync(mine, "x");
             fs.writeFileSync(theirs, "x");
+            const own = mkdir("claude", "projects", `C--work-threads-${KEY.slice(0, 32)}`);
+            fs.writeFileSync(path.join(own, `${events[0].id}.jsonl`), "x");
             assert.equal((await post("/ai/thread/clear", { key: KEY })).status, 200);
+            assert.ok(!fs.existsSync(own));
             assert.ok(!fs.existsSync(mine));
             assert.ok(fs.existsSync(theirs));
             assert.ok(!fs.existsSync(calls[0].cwd));

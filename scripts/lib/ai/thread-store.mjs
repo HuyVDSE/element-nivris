@@ -59,7 +59,7 @@ export function createThreadStore({ workDir, claudeDir = defaultClaudeDir(), now
     }
 
     /** Chỉ xóa nhật ký của những phiên do chính helper tạo, không đụng phiên khác của người dùng. */
-    function removeTranscripts(sessions) {
+    function removeTranscripts(n, sessions) {
         const projectsDir = path.join(claudeDir, "projects");
         let projects;
         try {
@@ -73,11 +73,19 @@ export function createThreadStore({ workDir, claudeDir = defaultClaudeDir(), now
                 fs.rmSync(`${base}.jsonl`, { force: true });
                 fs.rmSync(base, { recursive: true, force: true });
             }
+            // Thư mục nhật ký mang tên thư mục thread nên cũng là của helper; rmdir chỉ xóa khi đã rỗng.
+            if (project.name.endsWith(`-${n}`)) {
+                try {
+                    fs.rmdirSync(path.join(projectsDir, project.name));
+                } catch {
+                    // còn file khác thì để nguyên
+                }
+            }
         }
     }
 
     function removeByName(n) {
-        removeTranscripts(readSessions(n));
+        removeTranscripts(n, readSessions(n));
         fs.rmSync(dirOf(n), { recursive: true, force: true });
         fs.rmSync(settingsOf(n), { force: true });
         fs.rmSync(metaOf(n), { force: true });
