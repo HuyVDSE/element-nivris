@@ -62,6 +62,7 @@ export function createRunner({
 
     function startEntry(entry) {
         const { exe, args, stdin, cwd, parser, signal, onEvent, resolve } = entry;
+        const limitMs = entry.timeoutMs ?? timeoutMs;
         if (signal?.aborted) {
             resolve();
             return;
@@ -146,12 +147,12 @@ export function createRunner({
             timedOut = true;
             if (child?.pid) killTree(child.pid);
             try {
-                if (!terminalSent) onEvent?.({ type: "error", message: "Quá 5 phút chưa xong, đã dừng." });
+                if (!terminalSent) onEvent?.({ type: "error", message: `Quá ${entry.timeoutMs ? Math.round(limitMs / 60000) : 5} phút chưa xong, đã dừng.` });
             } catch {
                 // bỏ qua
             }
             finish();
-        }, timeoutMs);
+        }, limitMs);
 
         child.on("error", (err) => {
             emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
@@ -213,7 +214,7 @@ export function createRunner({
         });
     }
 
-    function run({ exe, args, stdin, cwd, parser, signal, onEvent }) {
+    function run({ exe, args, stdin, cwd, parser, signal, onEvent, timeoutMs: runTimeoutMs }) {
         if (signal?.aborted) {
             return Promise.resolve();
         }
@@ -230,6 +231,7 @@ export function createRunner({
                 parser,
                 signal,
                 onEvent,
+                timeoutMs: runTimeoutMs,
                 resolve,
                 cancelled: false,
             };

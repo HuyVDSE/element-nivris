@@ -10,6 +10,19 @@ import path from "node:path";
 
 const SKIP_DIRS = new Set(["node_modules", ".git", ".venv"]);
 
+// Windows không phân biệt hoa thường: `.ENV` cũng chính là `.env`.
+function isSecretName(name) {
+    return name.toLowerCase().startsWith(".env");
+}
+
+function pointsToSecret(link) {
+    try {
+        return isSecretName(path.basename(fs.realpathSync(link)));
+    } catch {
+        return false;
+    }
+}
+
 export function findSecretFiles(dir) {
     const results = [];
     if (!dir || !fs.existsSync(dir)) return results;
@@ -26,13 +39,13 @@ export function findSecretFiles(dir) {
             // Không đi theo symlink để tránh thoát ra ngoài thư mục cho phép hoặc vòng lặp, nhưng
             // bản thân một symlink tên .env* vẫn đọc ra bí mật nên vẫn phải chặn.
             if (entry.isSymbolicLink()) {
-                if (entry.name.startsWith(".env")) results.push(full);
+                if (isSecretName(entry.name) || pointsToSecret(full)) results.push(full);
                 continue;
             }
             if (entry.isDirectory()) {
                 if (SKIP_DIRS.has(entry.name)) continue;
                 walk(full);
-            } else if (entry.isFile() && entry.name.startsWith(".env")) {
+            } else if (entry.isFile() && isSecretName(entry.name)) {
                 results.push(full);
             }
         }

@@ -47,6 +47,7 @@ describe("registry", () => {
             streaming: true,
             folderRead: false,
             ephemeral: true,
+            threadAgent: true,
         });
         assert.deepEqual(getProvider("codex").capabilities, {
             streaming: false,

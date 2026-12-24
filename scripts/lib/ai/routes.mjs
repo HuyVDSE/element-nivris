@@ -14,56 +14,11 @@ import { composePrompt } from "./prompt.mjs";
 import { locate } from "./locate.mjs";
 import { createRunner } from "./runner.mjs";
 import { findSecretFiles } from "./folders.mjs";
+import { readJsonBody, sendJson } from "./http-util.mjs";
+import { createThreadRoutes } from "./thread-routes.mjs";
 import { createCardStore, CardError } from "../cards.mjs";
 
-const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const VERSION_TIMEOUT_MS = 5000;
-
-function sendJson(res, status, data) {
-    if (res.writableEnded) return;
-    res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(data));
-}
-
-function readJsonBody(req) {
-    return new Promise((resolve, reject) => {
-        const chunks = [];
-        let total = 0;
-        let tooLarge = false;
-
-        req.on("data", (chunk) => {
-            if (tooLarge) return;
-            total += chunk.length;
-            if (total > MAX_BODY_BYTES) {
-                tooLarge = true;
-                reject({ status: 413, code: "too-large", message: "Nội dung yêu cầu vượt quá 4 MB." });
-                req.resume();
-                return;
-            }
-            chunks.push(chunk);
-        });
-
-        req.on("error", () => {
-            if (!tooLarge) {
-                reject({ status: 400, code: "bad-request", message: "Không đọc được nội dung yêu cầu." });
-            }
-        });
-
-        req.on("end", () => {
-            if (tooLarge) return;
-            const raw = Buffer.concat(chunks).toString("utf-8");
-            try {
-                const parsed = JSON.parse(raw);
-                if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-                    reject({ status: 400, code: "bad-request", message: "Nội dung yêu cầu phải là đối tượng JSON." });
-                    return;
-                }
-                resolve(parsed);
-            } catch {
-                reject({ status: 400, code: "bad-request", message: "Dữ liệu yêu cầu không phải JSON hợp lệ." });
-            }
-        });
-    });
-}
 
 function queryVersion(exe, versionCache) {
     let cacheKey = exe;
@@ -121,11 +76,23 @@ export function createAiRoutes({
     workDir,
     runner = createRunner(),
     locateExe = (provider, override) => locate(provider, { override }),
+    claudeDir,
+    openUrl,
 } = {}) {
     const versionCache = new Map();
+    const handleThreadRoute = createThreadRoutes({
+        workDir: workDir ?? path.resolve("ai-workdir"),
+        folders: () => getConfiguredFolders(config),
+        exeFor: (provider) => locateExe(provider, config?.ai?.paths?.[provider.id]),
+        runner,
+        claudeDir,
+        openUrl,
+    });
 
     return async function handleAiRoute(req, res) {
         const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+
+        if (await handleThreadRoute(req, res)) return true;
 
         if (req.method === "GET" && pathname === "/ai/providers") {
             const providers = await Promise.all(
