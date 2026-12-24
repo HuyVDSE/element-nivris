@@ -73,7 +73,10 @@ export function createThreadRoutes({ workDir, folders, exeFor, runner, claudeDir
         const sessionId = resume ? body.sessionId : randomUUID();
         store.addSession(body.key, sessionId);
         const { args, stdin } = provider.buildThreadRun({
-            prompt: body.prompt,
+            // Phía Nivris chỉ biết tên thư mục, không biết đường dẫn.
+            prompt: picked.length
+                ? `Đường dẫn thư mục tài liệu:\n${picked.map((f) => `- ${f.name}: ${f.path}`).join("\n")}\n\n${body.prompt}`
+                : body.prompt,
             model: body.model ?? "",
             sessionId,
             resume,

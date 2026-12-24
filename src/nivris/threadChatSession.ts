@@ -23,6 +23,8 @@ export interface ThreadChatState {
     chat: AssistantChatMessage[];
     sending: boolean;
     streamText: string;
+    /** What the AI is doing right now, e.g. which file it is opening. */
+    activity?: string;
     saved: boolean;
     read: ThreadRead | null;
 }
@@ -37,6 +39,8 @@ export interface SendOptions {
     provider: AiProviderId;
     providerLabel: string;
     folder?: string;
+    /** Folders the thread agent may read; undefined runs the plain, tool-less ask. */
+    agentFolders?: string[];
     brainstorm?: boolean;
 }
 
@@ -47,7 +51,7 @@ export interface ThreadChatSessionDeps {
     ask: (
         question: string,
         prior: AssistantChatMessage[],
-        opts: SendOptions & { signal: AbortSignal; onDelta: (t: string) => void },
+        opts: SendOptions & { signal: AbortSignal; onDelta: (t: string) => void; onActivity: (t: string) => void },
     ) => Promise<AskThreadResult>;
 }
 
@@ -180,6 +184,7 @@ export class ThreadChatSession {
             chat: persistedStart.chat,
             sending: true,
             streamText: "",
+            activity: undefined,
             saved: persistedStart.saved,
         });
 
@@ -192,11 +197,17 @@ export class ThreadChatSession {
             this.setState({ streamText: text });
         };
 
+        const onActivity = (text: string): void => {
+            if (turn !== this.turn || !this.state.sending) return;
+            this.setState({ activity: text });
+        };
+
         try {
             const result = await this.deps.ask(question, prior, {
                 ...opts,
                 signal: controller.signal,
                 onDelta,
+                onActivity,
             });
             if (turn !== this.turn) return;
 
@@ -211,6 +222,9 @@ export class ThreadChatSession {
                 usedCount: result.usedCount,
                 provider: opts.provider,
                 ...(result.proposals.length > 0 ? { proposals: result.proposals } : {}),
+                ...(result.agentSession ? { agentSession: result.agentSession } : {}),
+                ...(result.opened?.length ? { opened: result.opened } : {}),
+                ...(result.notice ? { notice: result.notice } : {}),
                 ...(input.command !== undefined ? { command: input.command } : {}),
             };
 

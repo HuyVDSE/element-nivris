@@ -37,6 +37,9 @@ export interface AskThreadResult {
     proposals: CardProposal[];
     usedCount: number;
     read: ThreadRead;
+    agentSession?: string;
+    opened?: string[];
+    notice?: string;
 }
 
 /**

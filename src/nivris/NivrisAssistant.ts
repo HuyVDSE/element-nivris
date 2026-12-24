@@ -242,6 +242,12 @@ export interface AssistantChatMessage {
     command?: ThreadCommandId;
     /** Marks a failed turn so it is excluded from future AI chat history. */
     error?: boolean;
+    /** Claude session that produced this reply; also marks the reply as Markdown. */
+    agentSession?: string;
+    /** Files Claude actually opened for this reply, from its tool log. */
+    opened?: string[];
+    /** Something the user should know about how this reply was made. */
+    notice?: string;
 }
 
 export interface AssistantResult {

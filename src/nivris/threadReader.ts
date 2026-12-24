@@ -14,6 +14,7 @@ import { toRecord } from "./NivrisIngest";
 import {
     buildThreadRead,
     describeContent,
+    extractFile,
     htmlToText,
     isEditEvent,
     type ThreadItem,
@@ -130,7 +131,12 @@ export async function readThread(roomId: string, rootId: string): Promise<Thread
         const htmlText = hasTable ? htmlToText(new DOMParser().parseFromString(formatted, "text/html").body) : null;
         const { body, attachment } = describeContent(content, htmlText);
         const record = toRecord(e, room, client, { body, maxBody: Infinity });
-        items.push({ record, attachment: record ? attachment : false, decryptionFailed: false });
+        items.push({
+            record,
+            attachment: record ? attachment : false,
+            file: record && attachment ? extractFile(record.id, content) : null,
+            decryptionFailed: false,
+        });
     }
 
     return buildThreadRead({ roomId, rootId, roomName, items, historyComplete });

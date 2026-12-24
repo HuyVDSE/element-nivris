@@ -12,9 +12,23 @@ export const THREAD_MAX_TOTAL = 120_000;
 
 const TITLE_MAX_LEN = 80;
 
+/** An attachment that could be fetched for the AI. */
+export interface ThreadFile {
+    eventId: string;
+    name: string;
+    size: number;
+    mime: string;
+    url: string;
+    encrypted: { key: string; iv: string; sha256: string } | null;
+}
+
+/** Marks an attachment the AI has not seen; the agent swaps it for a path once the file is ready. */
+export const UNSEEN_MARK = ", AI chưa xem nội dung]";
+
 export interface ThreadItem {
     record: StoredNivrisMessage | null;
     attachment: boolean;
+    file?: ThreadFile | null;
     decryptionFailed: boolean;
 }
 
@@ -29,6 +43,8 @@ export interface ThreadRead {
     omitted: number;
     truncated: number;
     attachments: number;
+    /** Attachments in `messages` that can be downloaded, oldest first. */
+    files?: ThreadFile[];
     historyComplete: boolean;
 }
 
@@ -279,7 +295,7 @@ export function describeContent(
         const name = filename || bodyTrimmed || "không tên";
         const caption = filename && bodyTrimmed && filename !== bodyTrimmed ? ` ${bodyTrimmed}` : "";
         return {
-            body: `[${label}: ${name}, AI chưa xem nội dung]${caption}`,
+            body: `[${label}: ${name}${UNSEEN_MARK}${caption}`,
             attachment: true,
         };
     }
@@ -289,6 +305,36 @@ export function describeContent(
     }
 
     return { body: plainBody, attachment: false };
+}
+
+/** Reads the download details of an attachment event; null when it is not one or is malformed. */
+export function extractFile(eventId: string, content: Record<string, unknown>): ThreadFile | null {
+    if (typeof content.msgtype !== "string" || !ATTACHMENT_LABELS[content.msgtype]) return null;
+    const info = (content.info ?? {}) as { size?: unknown; mimetype?: unknown };
+    const base = {
+        eventId,
+        name: String(content.filename || content.body || "file"),
+        size: typeof info.size === "number" ? info.size : 0,
+        mime: typeof info.mimetype === "string" ? info.mimetype : "",
+    };
+    const enc = content.file as
+        | { url?: unknown; iv?: unknown; key?: { k?: unknown }; hashes?: { sha256?: unknown } }
+        | undefined;
+    if (enc) {
+        const { url, iv } = enc;
+        const key = enc.key?.k;
+        const sha256 = enc.hashes?.sha256;
+        if (
+            typeof url !== "string" ||
+            typeof iv !== "string" ||
+            typeof key !== "string" ||
+            typeof sha256 !== "string"
+        ) {
+            return null;
+        }
+        return { ...base, url, encrypted: { key, iv, sha256 } };
+    }
+    return typeof content.url === "string" ? { ...base, url: content.url, encrypted: null } : null;
 }
 
 function extractTitle(root: StoredNivrisMessage | null): string {
@@ -306,7 +352,7 @@ export function buildThreadRead(input: {
     historyComplete: boolean;
 }): ThreadRead {
     let undecryptable = 0;
-    const byId = new Map<string, { record: StoredNivrisMessage; attachment: boolean }>();
+    const byId = new Map<string, { record: StoredNivrisMessage; attachment: boolean; file: ThreadFile | null }>();
 
     for (const item of input.items) {
         if (item.decryptionFailed) {
@@ -315,7 +361,11 @@ export function buildThreadRead(input: {
         }
         if (!item.record) continue;
         if (!byId.has(item.record.id)) {
-            byId.set(item.record.id, { record: item.record, attachment: item.attachment });
+            byId.set(item.record.id, {
+                record: item.record,
+                attachment: item.attachment,
+                file: item.file ?? null,
+            });
         }
     }
 
@@ -330,12 +380,14 @@ export function buildThreadRead(input: {
                     body: entry.record.body.slice(0, THREAD_MAX_BODY) + "…",
                 },
                 attachment: entry.attachment,
+                file: entry.file,
                 wasTruncated: true,
             };
         }
         return {
             record: { ...entry.record },
             attachment: entry.attachment,
+            file: entry.file,
             wasTruncated: false,
         };
     });
@@ -376,6 +428,7 @@ export function buildThreadRead(input: {
         omitted,
         truncated,
         attachments,
+        files: kept.flatMap((entry) => (entry.file ? [entry.file] : [])),
         historyComplete: input.historyComplete,
     };
 }
@@ -387,7 +440,8 @@ export function threadCoverage(read: ThreadRead): string {
     return `AI đọc được ${read.messages.length} trên ${read.total} tin`;
 }
 
-export function threadWarning(read: ThreadRead): string | null {
+/** `unseen` is how many attachments the AI cannot open; by default all of them. */
+export function threadWarning(read: ThreadRead, unseen = read.attachments): string | null {
     const parts: string[] = [];
     let mayMissContext = false;
 
@@ -407,8 +461,8 @@ export function threadWarning(read: ThreadRead): string | null {
         parts.push("Chưa tải được hết lịch sử thread.");
         mayMissContext = true;
     }
-    if (read.attachments > 0) {
-        parts.push(`AI chưa xem được ${read.attachments} ảnh/file.`);
+    if (unseen > 0) {
+        parts.push(`AI chưa xem được ${unseen} ảnh/file.`);
     }
 
     if (parts.length === 0) return null;

@@ -19,6 +19,7 @@ import { isSendKey } from "../nivris/composerKeys";
 import { getModuleApi } from "../nivris/moduleApi";
 import AiProviderPicker from "./AiProviderPicker";
 import CardProposals from "./CardProposals";
+import MarkdownText from "./MarkdownText";
 
 /**
  * Jumps to a specific message in Element's own room view. Not a raw `window.location.hash` write
@@ -42,6 +43,23 @@ export function relTime(ts: number): string {
     return `${Math.round(hours / 24)} ngày trước`;
 }
 
+const CiteChip: React.FC<{ message?: StoredNivrisMessage; onNavigate?: () => void }> = ({ message, onNavigate }) => {
+    if (!message) return null;
+    return (
+        <button
+            className="mx_NivrisWorkspace_citeChip"
+            title={`${message.senderName} · ${message.roomName} — mở trong Element`}
+            onClick={() => {
+                onNavigate?.();
+                openMessageInElement(message.roomId, message.id);
+            }}
+        >
+            <PopOutIcon width="10px" height="10px" />
+            {message.senderName}
+        </button>
+    );
+};
+
 /**
  * Renders an assistant answer, turning its [[k]] citation markers into chips that open the real
  * message in Element. The marker survives in the stored chat text (rather than the answer being
@@ -50,31 +68,22 @@ export function relTime(ts: number): string {
 const AssistantAnswer: React.FC<{
     content: string;
     cited: StoredNivrisMessage[];
+    markdown?: boolean;
     onNavigate?: () => void;
-}> = ({ content, cited, onNavigate }) => (
-    <>
-        {content.split(/(\[\[\d+\]\])/g).map((part, i) => {
-            const marker = part.match(/^\[\[(\d+)\]\]$/);
-            if (!marker) return <span key={i}>{part}</span>;
-            const msg = cited[Number(marker[1]) - 1];
-            if (!msg) return null;
-            return (
-                <button
-                    key={i}
-                    className="mx_NivrisWorkspace_citeChip"
-                    title={`${msg.senderName} · ${msg.roomName} — mở trong Element`}
-                    onClick={() => {
-                        onNavigate?.();
-                        openMessageInElement(msg.roomId, msg.id);
-                    }}
-                >
-                    <PopOutIcon width="10px" height="10px" />
-                    {msg.senderName}
-                </button>
-            );
-        })}
-    </>
-);
+}> = ({ content, cited, markdown, onNavigate }) => {
+    const cite = (index: number): React.ReactNode => (
+        <CiteChip message={cited[index - 1]} onNavigate={onNavigate} />
+    );
+    if (markdown) return <MarkdownText text={content} cite={cite} />;
+    return (
+        <>
+            {content.split(/(\[\[\d+\]\])/g).map((part, i) => {
+                const marker = part.match(/^\[\[(\d+)\]\]$/);
+                return <span key={i}>{marker ? cite(Number(marker[1])) : part}</span>;
+            })}
+        </>
+    );
+};
 
 /** A cited message, rendered as a card that opens it in Element. */
 const AssistantSourceRow: React.FC<{
@@ -180,7 +189,12 @@ const AssistantReply: React.FC<{
                     <div
                         className={`mx_NivrisWorkspace_assistantText${m.error ? " mx_NivrisWorkspace_assistantText_error" : ""}`}
                     >
-                        <AssistantAnswer content={m.content} cited={m.cited ?? []} onNavigate={onNavigate} />
+                        <AssistantAnswer
+                            content={m.content}
+                            cited={m.cited ?? []}
+                            markdown={!!m.agentSession}
+                            onNavigate={onNavigate}
+                        />
                     </div>
                 )}
                 {!!m.proposals?.length && (
@@ -254,6 +268,17 @@ const AssistantReply: React.FC<{
                 {footnoteParts.length > 0 && (
                     <div className="mx_NivrisWorkspace_assistantFootnote">{footnoteParts.join(" · ")}</div>
                 )}
+                {!!m.opened?.length && (
+                    <details className="mx_NivrisWorkspace_assistantFootnote mx_NivrisOpened">
+                        <summary>Đã mở {m.opened.length} ảnh/tài liệu</summary>
+                        <ul>
+                            {m.opened.map((name) => (
+                                <li key={name}>{name}</li>
+                            ))}
+                        </ul>
+                    </details>
+                )}
+                {m.notice && <div className="mx_NivrisWorkspace_assistantFootnote">{m.notice}</div>}
             </div>
         </div>
     );
@@ -263,6 +288,10 @@ export const AssistantTurns: React.FC<{
     chat: AssistantChatMessage[];
     sending: boolean;
     streamText: string;
+    /** What the AI is doing now; shown under the text while it works. */
+    activity?: string;
+    /** Render the text being streamed as Markdown. */
+    markdownStream?: boolean;
     onProposalStateChange: (messageTs: number, index: number, state: "approved" | "dismissed") => void;
     showSources?: boolean;
     showCopy?: boolean;
@@ -272,6 +301,8 @@ export const AssistantTurns: React.FC<{
     chat,
     sending,
     streamText,
+    activity,
+    markdownStream = false,
     onProposalStateChange,
     showSources = true,
     showCopy = false,
@@ -282,7 +313,7 @@ export const AssistantTurns: React.FC<{
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-    }, [chat, sending, streamText]);
+    }, [chat, sending, streamText, activity]);
 
     return (
         <>
@@ -310,11 +341,14 @@ export const AssistantTurns: React.FC<{
                         <AiIcon width="13px" height="13px" />
                     </div>
                     <div className="mx_NivrisWorkspace_assistantReply">
-                        {streamText ? (
-                            <div className="mx_NivrisWorkspace_assistantText">{streamText}</div>
-                        ) : (
+                        {streamText && (
+                            <div className="mx_NivrisWorkspace_assistantText">
+                                {markdownStream ? <MarkdownText text={streamText} cite={() => null} /> : streamText}
+                            </div>
+                        )}
+                        {(!streamText || activity) && (
                             <div className="mx_NivrisWorkspace_assistantTyping">
-                                <span className="mx_NivrisWorkspace_spinner" /> đang đọc tin nhắn…
+                                <span className="mx_NivrisWorkspace_spinner" /> {activity ?? "đang đọc tin nhắn"}…
                             </div>
                         )}
                     </div>

@@ -40,6 +40,8 @@ export interface AiProviderInfo {
         streaming: boolean;
         folderRead: boolean;
         ephemeral: boolean;
+        /** Missing on helpers older than this feature. */
+        threadAgent?: boolean;
     };
 }
 
@@ -65,7 +67,13 @@ export interface CreateCardInput {
 type AskStreamEvent =
     | { type: "delta"; text: string }
     | { type: "done"; text: string }
-    | { type: "error"; message: string };
+    | { type: "error"; message: string; code?: string }
+    | ThreadAgentEvent;
+
+export type ThreadAgentEvent =
+    | { type: "session"; id: string }
+    | { type: "tool"; id: string; tool: string; scope: "thread" | "folder" | "other"; label: string }
+    | { type: "tool_result"; id: string; ok: boolean };
 
 function isAbortError(err: unknown, signal?: AbortSignal): boolean {
     if (signal?.aborted) return true;
@@ -129,9 +137,65 @@ export async function askCli(
     },
     opts?: { onDelta?: (textSoFar: string) => void; signal?: AbortSignal },
 ): Promise<string> {
+    return streamAsk("/ai/ask", req, opts);
+}
+
+/** One turn of a thread's Claude session. Omitting `sessionId` starts a new session. */
+export async function askThreadCli(
+    req: {
+        provider: CliProviderId;
+        model?: string;
+        key: string;
+        sessionId?: string;
+        prompt: string;
+        folders: string[];
+    },
+    opts?: StreamOptions,
+): Promise<string> {
+    return streamAsk("/ai/thread/ask", req, opts);
+}
+
+export async function getThreadFiles(key: string, ids: string[]): Promise<Record<string, string>> {
+    return (await postJson<{ paths: Record<string, string> }>("/ai/thread/files", { key, ids })).paths;
+}
+
+export async function uploadThreadFile(key: string, id: string, name: string, data: ArrayBuffer): Promise<string> {
+    const query = new URLSearchParams({ key, id, name });
+    const res = await helperFetchJson<{ path: string }>(`/ai/thread/file?${query}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: data,
+    });
+    return res.path;
+}
+
+/** Deletes the thread's Claude sessions and downloaded files from this computer. */
+export async function clearThreadAgent(key: string): Promise<void> {
+    await postJson("/ai/thread/clear", { key });
+}
+
+export async function openInClaudeCode(roomId: string, rootId: string, question: string): Promise<void> {
+    await postJson("/ai/open-claude", { roomId, rootId, question });
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+    return helperFetchJson<T>(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+    });
+}
+
+interface StreamOptions {
+    onDelta?: (textSoFar: string) => void;
+    onEvent?: (event: ThreadAgentEvent) => void;
+    signal?: AbortSignal;
+}
+
+async function streamAsk(path: string, req: unknown, opts?: StreamOptions): Promise<string> {
     let res: Response;
     try {
-        res = await fetch(`${HELPER_BASE}/ai/ask`, {
+        res = await fetch(`${HELPER_BASE}${path}`, {
             method: "POST",
             headers: authHeaders({ "Content-Type": "application/json" }),
             body: JSON.stringify(req),
@@ -163,7 +227,11 @@ export async function askCli(
             } else if (ev.type === "done" && typeof ev.text === "string") {
                 finalText = ev.text;
             } else if (ev.type === "error") {
-                throw new HelperError(500, "cli-error", typeof ev.message === "string" ? ev.message : "CLI báo lỗi.");
+                throw new HelperError(500, ev.code ?? "cli-error", typeof ev.message === "string" ? ev.message : "CLI báo lỗi.");
+            } else if (ev.type === "session" || ev.type === "tool" || ev.type === "tool_result") {
+                // Text before a tool call is Claude thinking aloud, not part of the final answer.
+                if (ev.type === "tool") streamed = "";
+                opts?.onEvent?.(ev);
             }
         }
     };

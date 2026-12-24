@@ -2355,3 +2355,65 @@ body[class*="cpd-theme-dark"],
         grid-template-columns: 1fr;
     }
 }
+
+.mx_NivrisMarkdown { white-space: normal; }
+.mx_NivrisMarkdown > :first-child { margin-top: 0; }
+.mx_NivrisMarkdown > :last-child { margin-bottom: 0; }
+.mx_NivrisMarkdown p { margin: 0 0 8px; white-space: pre-line; }
+.mx_NivrisMarkdown h3,
+.mx_NivrisMarkdown h4 {
+    margin: 14px 0 6px;
+    font: 600 calc(14px * var(--jv-font-scale))/1.4 var(--jv-sans);
+    color: var(--jv-ink);
+}
+.mx_NivrisMarkdown h4 { font-size: calc(13px * var(--jv-font-scale)); }
+.mx_NivrisMarkdown strong { font-weight: 600; color: var(--jv-ink); }
+.mx_NivrisMarkdown a { color: var(--jv-teal); text-decoration: underline; }
+.mx_NivrisMarkdown ul,
+.mx_NivrisMarkdown ol { margin: 0 0 8px; padding-left: 20px; }
+.mx_NivrisMarkdown ul { list-style: disc; }
+.mx_NivrisMarkdown ol { list-style: decimal; }
+.mx_NivrisMarkdown li { margin: 2px 0; }
+.mx_NivrisMarkdown li > ul,
+.mx_NivrisMarkdown li > ol { margin: 2px 0 4px; }
+.mx_NivrisMarkdown blockquote {
+    margin: 0 0 8px;
+    padding-left: 10px;
+    border-left: 2px solid var(--jv-border-strong);
+    color: var(--jv-muted);
+}
+.mx_NivrisMarkdown hr { margin: 12px 0; border: 0; border-top: 1px solid var(--jv-border); }
+.mx_NivrisMarkdown code { font: 400 calc(12px * var(--jv-font-scale)) var(--jv-mono); }
+.mx_NivrisMarkdown pre {
+    margin: 0 0 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--jv-border);
+    border-radius: 6px;
+    overflow-x: auto;
+    white-space: pre;
+}
+.mx_NivrisMarkdown_table { margin: 0 0 8px; overflow-x: auto; }
+.mx_NivrisMarkdown table { border-collapse: collapse; font-size: calc(12px * var(--jv-font-scale)); }
+.mx_NivrisMarkdown th,
+.mx_NivrisMarkdown td {
+    padding: 5px 9px;
+    border: 1px solid var(--jv-border-strong);
+    text-align: left;
+    vertical-align: top;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    min-width: 72px;
+}
+.mx_NivrisMarkdown th { font-weight: 600; color: var(--jv-ink); }
+
+.mx_NivrisOpened summary { cursor: pointer; }
+.mx_NivrisOpened ul { margin: 4px 0 0; padding-left: 16px; list-style: disc; }
+
+.mx_NivrisThreadChat_folders {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font: 400 calc(11px * var(--jv-font-scale)) var(--jv-sans);
+    color: var(--jv-muted);
+}
